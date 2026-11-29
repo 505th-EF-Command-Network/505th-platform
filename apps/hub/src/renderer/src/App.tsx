@@ -227,7 +227,7 @@ function Shell({ net }: { net: NetState }) {
             <Guard label={pg === "dashboard" ? "Dashboard" : PAGES[pg] ?? "This page"}>{pg === "dashboard" ? <Dashboard sum={data} ov={ov} net={net} dash={dash ?? DEFAULT_DASH} onDash={(d) => { setDash(d); save({ dash: d }); }} onPage={setPage} onRefresh={refresh} />
           : pg === "panel-active" ? <Personnel me={data.me.role} />
           : pg === "panel-roster" ? <Roster me={data.me.role} />
-          : pg === "panel-attendance" ? <Attendance onPage={setPage} />
+          : pg === "panel-attendance" ? <Attendance onPage={setPage} me={data.me.role} />
           : pg === "panel-events" ? <Events onPage={setPage} />
           : pg === "panel-aar" ? <Aars me={data.me.name} />
           : pg === "panel-register" ? <Bct />

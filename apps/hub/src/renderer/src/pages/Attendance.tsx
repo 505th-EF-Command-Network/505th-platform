@@ -1,7 +1,7 @@
 import { askBox } from "../components/Confirm";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AttEvent, AttRoll, Attendance as AttData } from "../../../preload/api";
-import { memberName, rankOrder } from "./Personnel";
+import { FileWindow, memberName, rankOrder } from "./Personnel";
 
 /**
  * ATTENDANCE TRACKER in the app — same as the Terminal's attendance-tracker.js:
@@ -20,7 +20,7 @@ const fmtD = (d: string, o: Intl.DateTimeFormatOptions) => { const x = new Date(
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const inp = "border border-cyan/25 bg-[#07111b] px-2.5 py-2 text-[12.5px] text-white outline-none focus:border-cyan [color-scheme:dark]";
 
-export function Attendance(p: { onPage: (id: string) => void }) {
+export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
   const [d, setD] = useState<AttData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"t" | "n">("t");
@@ -30,6 +30,11 @@ export function Attendance(p: { onPage: (id: string) => void }) {
   const [flt, setFlt] = useState<"ALL" | "P" | "A" | "S">("ALL");
   const [toast, setToast] = useState<[string, boolean] | null>(null);
   const [busy, setBusy] = useState(false);
+  // 29 Nov: right-click a member → menu (Present / Excused… / Absent / Open file). Ctrl+click picks several → bulk bar.
+  const [ctx, setCtx] = useState<{ x: number; y: number; uids: string[]; name: string; signed: string } | null>(null);
+  const [pick, setPick] = useState<string[]>([]);
+  const [exc, setExc] = useState<{ uids: string[]; name: string; reason: string } | null>(null);
+  const [file, setFile] = useState<string | null>(null);
   const [head, setHead] = useState<{ title: string; date: string; type: string } | null>(null);
   const [nf, setNf] = useState({ mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true });
 
@@ -55,9 +60,10 @@ export function Attendance(p: { onPage: (id: string) => void }) {
     return r;
   };
   /** Click THIS OP: ✓ → E → – (saved straight away, like the Terminal). */
-  const cycle = (e: AttEvent, uid: string) => {
+  const cycle = (e: AttEvent, uid: string) => { const s = stateOf(e, uid); setMark(e, uid, s === "a" ? "p" : s === "p" ? "e" : "a"); };
+  const setMark = (e: AttEvent, uid: string, next: "p" | "e" | "a") => {
     if (e.locked) return setToast(["EVENT IS LOCKED — UNLOCK TO CORRECT", false]);
-    const s = stateOf(e, uid), next = s === "a" ? "p" : s === "p" ? "e" : "a";
+    if (stateOf(e, uid) === next) return;
     setD((o) => o && { ...o, events: o.events.map((x) => x.id !== e.id ? x : { ...x, attendees: next === "p" ? [...x.attendees, uid] : x.attendees.filter((y) => y !== uid), excused: next === "e" ? [...x.excused, uid] : x.excused.filter((y) => y !== uid) }) });
     void window.cn.hub.attendanceAction({ action: "set", id: e.id, uid, state: next }).then((r) => { if (r.error) { setToast([r.error, false]); void load(); } });
   };
@@ -193,13 +199,17 @@ export function Attendance(p: { onPage: (id: string) => void }) {
                       ...g.map((u) => { const s = stateOf(e, u.id), r = rateOf(u), sg = su.get(u.id);
                         const [bl, bc] = s === "p" ? ["✓ PRESENT", "#22e07a"] : s === "e" ? ["E EXCUSED", "#f59e0b"] : ["– ABSENT", "#7d8a99"];
                         return (
-                          <tr key={u.id} className="rise rrow" style={{ animationDelay: `${Math.min(n++, 40) * 0.012}s` }}>
+                          <tr key={u.id} className={`rise rrow ${pick.includes(u.id) ? "outline outline-2 -outline-offset-2 outline-cyan" : ""}`} style={{ animationDelay: `${Math.min(n++, 40) * 0.012}s`, cursor: "context-menu" }}
+                            onClick={(ev) => { if (!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault(); setPick((o) => (o.includes(u.id) ? o.filter((x) => x !== u.id) : [...o, u.id])); }}
+                            onContextMenu={(ev) => { ev.preventDefault(); const many = pick.length > 1 && pick.includes(u.id); setCtx({ x: ev.clientX, y: ev.clientY, uids: many ? pick : [u.id], name: many ? `${pick.length} members` : memberName(u), signed: many ? "" : sg ? sg.label : "" }); }}>
                             <td className="border-b border-cyan/10 px-3 py-1.5"><b className="text-white">{memberName(u)}</b> {pgOf(u) && <span className="ml-1 border border-cyan/30 px-1 text-[9.5px] text-cyan">{pgOf(u)}</span>} <span className="ml-1 text-[11px]" style={{ color: rateC(r) }}>{r == null ? "—" : `${r}%`}</span></td>
                             <td className="border-b border-cyan/10 px-3 text-[11px] text-dim">{u.squad || "—"}</td>
                             <td className="border-b border-cyan/10 px-3 text-[12px]">{sg ? <span style={{ color: sg.going ? "#a78bfa" : "#7d8a99" }}>{sg.label}{sg.waiting ? " ⏳" : ""}</span> : <span className="text-dimmer">—</span>}</td>
                             <td className="border-b border-cyan/10 px-3 text-[12px]">{prior.length ? prior.map((x, i) => { const t = stateOf(x, u.id); return <span key={i} className="mr-1.5" style={{ color: t === "p" ? "#22e07a" : t === "e" ? "#f59e0b" : "#4b5765" }}>{t === "p" ? "✓" : t === "e" ? "E" : "–"}</span>; }) : <span className="text-dimmer">—</span>}</td>
                             <td className="border-b border-cyan/10 px-3 py-1">
-                              <button type="button" disabled={e.locked} onClick={() => cycle(e, u.id)} aria-label={`${memberName(u)}: ${bl} — click to change`} className="min-w-[96px] border px-2 py-1 text-[10.5px] tracking-[1.5px] disabled:opacity-60" style={{ color: bc, borderColor: bc }}>{bl}</button>
+                              <button type="button" disabled={e.locked} onClick={(ev) => { if (ev.ctrlKey || ev.metaKey) return; cycle(e, u.id); }}
+                                onKeyDown={(ev) => { if ((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu") { ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); setCtx({ x: r.left, y: r.bottom, uids: [u.id], name: memberName(u), signed: sg ? sg.label : "" }); } }}
+                                aria-label={`${memberName(u)}: ${bl} — click to change, Shift+F10 for more`} className="min-w-[96px] border px-2 py-1 text-[10.5px] tracking-[1.5px] disabled:opacity-60" style={{ color: bc, borderColor: bc }}>{bl}</button>
                               {s === "e" && <input defaultValue={e.excusedReasons[u.id] ?? ""} disabled={e.locked} maxLength={60} placeholder="Reason (optional)" aria-label={`Reason for ${memberName(u)}`}
                                 onBlur={(x) => { if (x.target.value !== (e.excusedReasons[u.id] ?? "")) void run({ action: "reason", id: e.id, uid: u.id, reason: x.target.value }, true); }} className="ml-2 w-[160px] border border-cyan/20 bg-black/40 px-2 py-1 text-[11px] text-white" />}
                             </td>
@@ -207,7 +217,20 @@ export function Attendance(p: { onPage: (id: string) => void }) {
                     {!shown.length && <tr><td colSpan={5} className="py-8 text-center text-[11px] tracking-[2px] text-dimmer">NOBODY MATCHES</td></tr>}
                   </tbody>
                 </table>
-                <p className="px-4 py-2 text-[11px] text-dim">Click THIS OP to cycle ✓ → E → –. Excused can have a short reason. Changes save as you go until you LOCK.</p>
+                <p className="px-4 py-2 text-[11px] text-dim">Click THIS OP to cycle ✓ → E → –, or <b className="text-[#c6d0da]">right-click</b> a member for the menu (Ctrl+click to pick several). Excused can have a short reason. Changes save as you go until you LOCK.</p>
+                {ctx && <AttMenu ctx={ctx} locked={e.locked} onClose={() => setCtx(null)} onFile={() => { setFile(ctx.uids[0]!); setCtx(null); }}
+                  onMark={(k) => { const c = ctx; setCtx(null); if (k === "e+") return setExc({ uids: c.uids, name: c.name, reason: "" }); c.uids.forEach((id) => setMark(e, id, k)); setPick([]); setToast([`${k === "p" ? "✓ PRESENT" : k === "e" ? "E EXCUSED" : "– ABSENT"} · ${c.name.toUpperCase()}`, true]); }} />}
+                {pick.length > 1 && <div className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 border border-cyan bg-[#0a1018] px-3 py-2 text-[11px] tracking-[1.5px]">
+                  <b className="mr-1 text-white">{pick.length} SELECTED</b>
+                  {([["p", "✓ PRESENT", "#22e07a"], ["e+", "E EXCUSED…", "#f59e0b"], ["a", "– ABSENT", "#7d8a99"]] as const).map(([k, l, c]) => <button key={k} type="button" disabled={e.locked} onClick={() => { if (k === "e+") return setExc({ uids: pick, name: `${pick.length} members`, reason: "" }); pick.forEach((id) => setMark(e, id, k)); setToast([`${l} · ${pick.length} MEMBERS`, true]); setPick([]); }} className="border px-2.5 py-1 disabled:opacity-40" style={{ color: c, borderColor: `${c}99` }}>{l}</button>)}
+                  <button type="button" aria-label="Clear selection" onClick={() => setPick([])} className="border border-white/20 px-2 py-1 text-dim">✕</button></div>}
+                {exc && <div className="fixed inset-0 z-50 grid place-items-center bg-black/70" role="dialog" aria-modal="true" aria-label="Excused" onKeyDown={(x) => x.key === "Escape" && setExc(null)}>
+                  <form className="w-[400px] border border-amber bg-panel p-5" onSubmit={(x) => { x.preventDefault(); const r = exc.reason.trim(); exc.uids.forEach((id) => { setMark(e, id, "e"); if (r) void run({ action: "reason", id: e.id, uid: id, reason: r }, true); }); setToast([`E EXCUSED · ${exc.name.toUpperCase()}`, true]); setExc(null); setPick([]); }}>
+                    <h2 className="m-0 font-head text-[17px] tracking-[3px] text-amber">E EXCUSED</h2><p className="mt-1 text-[12.5px] text-[#c6d0da]">{exc.name}</p>
+                    <label htmlFor="excR" className="mb-1 mt-3 block text-[10px] tracking-[1.5px] text-dim">REASON (OPTIONAL · STAFF ONLY)</label>
+                    <input id="excR" autoFocus maxLength={60} value={exc.reason} onChange={(x) => setExc({ ...exc, reason: x.target.value })} placeholder="e.g. LOA, work, told staff before" className="w-full border border-white/15 bg-[#070a0f] px-2.5 py-1.5 text-[12.5px] outline-none focus:border-amber" />
+                    <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setExc(null)} className="border border-white/20 px-3 py-1.5 text-[10.5px] tracking-[1.5px] text-dim">CANCEL</button>
+                      <button type="submit" className="border border-amber px-3 py-1.5 text-[10.5px] font-semibold tracking-[1.5px] text-amber">MARK EXCUSED</button></div></form></div>}
                 <div className={`flex items-center gap-3 border-t px-4 py-3 text-[11px] ${e.locked ? "border-ok/40 bg-ok/5" : "border-gold/40 bg-gold/5"}`}>
                   {!d.canLock ? <span className="text-dim">🔒 LOCK / UNLOCK: STAFF NCO AND ABOVE</span>
                     : e.locked ? <><span className="flex-1 text-ok">🔒 LOCKED — PERMANENT RECORD, STATS COUNTED{e.lockedBy ? ` · BY ${e.lockedBy.toUpperCase()}` : ""}. UNLOCK TO FIX, THEN LOCK AGAIN.</span>
@@ -220,7 +243,37 @@ export function Attendance(p: { onPage: (id: string) => void }) {
           </section>
         </div>
       </>}
+      {file && <FileWindow id={file} me={p.me ?? ""} onClose={() => setFile(null)} />}
       {toast && <div role="status" className={`fixed bottom-4 left-1/2 z-50 -translate-x-1/2 border bg-panel px-4 py-2 text-[12px] tracking-[1.5px] ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</div>}
     </main>
   );
+}
+
+/** Right-click menu for a roll-call row (29 Nov). Keys: P present · E excused · A absent · Esc close · ↑↓ move. */
+function AttMenu(p: { ctx: { x: number; y: number; uids: string[]; name: string; signed: string }; locked: boolean; onClose: () => void; onMark: (k: "p" | "e" | "e+" | "a") => void; onFile: () => void }) {
+  const [pos, setPos] = useState({ x: p.ctx.x, y: p.ctx.y });
+  useEffect(() => {
+    const el = document.getElementById("attMenu");
+    if (el) { setPos({ x: Math.min(p.ctx.x, innerWidth - el.offsetWidth - 8), y: Math.min(p.ctx.y, innerHeight - el.offsetHeight - 8) }); el.querySelector("button")?.focus(); }
+    const off = (ev: MouseEvent) => { if (!(ev.target as HTMLElement).closest("#attMenu")) p.onClose(); };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") return p.onClose();
+      const k = { p: "p", e: "e+", a: "a", c: "a" }[ev.key.toLowerCase()] as "p" | "e+" | "a" | undefined;
+      if (k && !p.locked) { ev.preventDefault(); p.onMark(k); }
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); const bs = [...document.querySelectorAll<HTMLButtonElement>("#attMenu button:not(:disabled)")], i = bs.indexOf(document.activeElement as HTMLButtonElement); bs[(i + (ev.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+    };
+    setTimeout(() => document.addEventListener("mousedown", off), 0); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", key); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const it = "flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12.5px] tracking-[1px] text-[#dfe7ee] hover:bg-cyan/10 focus:bg-cyan/10 focus:outline-none disabled:opacity-40";
+  const kb = (t: string) => <kbd className="ml-auto border border-white/15 px-1 font-mono text-[10px] text-dim">{t}</kbd>;
+  return (
+    <div id="attMenu" role="menu" aria-label={`Mark ${p.ctx.name}`} className="fixed z-50 min-w-[230px] border border-cyan bg-[#0a1018] py-1 shadow-[0_10px_30px_rgba(0,0,0,.6)]" style={{ left: pos.x, top: pos.y }}>
+      <div className="mb-1 border-b border-white/10 px-3 pb-1.5 pt-1 text-[10.5px] tracking-[1.5px] text-dim">{p.ctx.uids.length > 1 ? "MARK ALL" : "MARK"}<b className="block text-[13px] tracking-[.5px] text-white">{p.ctx.name}</b>
+        {p.ctx.uids.length === 1 && !p.ctx.signed && <span className="text-amber">Didn't sign up in Discord</span>}{p.locked && <span className="block text-bad">🔒 Event is locked</span>}</div>
+      <button type="button" role="menuitem" disabled={p.locked} onClick={() => p.onMark("p")} className={it}><span className="text-ok">✓</span>Present{kb("P")}</button>
+      <button type="button" role="menuitem" disabled={p.locked} onClick={() => p.onMark("e+")} className={it}><span className="text-amber">E</span>Excused…{kb("E")}</button>
+      <button type="button" role="menuitem" disabled={p.locked} onClick={() => p.onMark("a")} className={it}><span className="text-dim">–</span>Absent{kb("A")}</button>
+      {p.ctx.uids.length === 1 && <><hr className="my-1 border-white/10" /><button type="button" role="menuitem" onClick={p.onFile} className={it}><span>📁</span>Open personnel file</button></>}
+    </div>);
 }

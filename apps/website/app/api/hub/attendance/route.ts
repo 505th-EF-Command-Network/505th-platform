@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { TerminalDoc, connectDb } from "@505th/db";
+import { memberName as fullName } from "@/lib/hub/members";
 import { getHubActor, hubAudit, hubJson } from "@/lib/hub/auth";
 import { can } from "@/lib/terminal/access";
 import { syncMember } from "@/lib/terminal/fs";
@@ -60,11 +61,19 @@ export async function GET(req: Request) {
   }));
   const cs = comm.map((c) => ({ id: c.docId, ...((c.data ?? {}) as U) }) as U);
   const linkOf = (id: string) => cs.find((c) => c.attendanceEventId === id);
+  // 29 Nov: "CREATED BY" shows the person's full name. Old records saved a callsign, a uid or just "Staff".
+  const byId = new Map(us.map((u) => [String(u.id), u]));
+  const creator = (e: U, c: U | undefined) => {
+    const u = byId.get(String(e.createdByUid ?? "")) ?? byId.get(String(e.createdBy ?? ""));
+    if (u) return fullName(u);
+    if (e.createdBy && !/^staff$/i.test(String(e.createdBy))) return String(e.createdBy);
+    return String(c?.createdByName || "Staff");
+  };
   const list = evs.map((e) => {
     const c = linkOf(e.id);
     const keys = c ? goingKeys(c) : new Set<string>();
     return {
-      id: e.id, title: e.title || "Untitled", date: String(e.date || "").slice(0, 10), type: e.type || "main_op", locked: e.locked === true, lockedBy: e.lockedBy || "", createdBy: e.createdBy || "",
+      id: e.id, title: e.title || "Untitled", date: String(e.date || "").slice(0, 10), type: e.type || "main_op", locked: e.locked === true, lockedBy: e.lockedBy || "", createdBy: creator(e, c),
       attendees: (e.attendees || []).map(String), excused: (e.excused || []).map(String), excusedReasons: e.excusedReasons || {},
       linked: c ? { signups: (c.signups || []).filter((s: U) => s.uid).map((s: U) => { const b = (c.buttons || []).find((x: U) => x.key === s.choice); return { uid: String(s.uid), label: `${b?.emoji || ""} ${b?.label || s.choice}`.trim(), going: keys.has(s.choice) && !s.waiting, waiting: !!s.waiting }; }) } : null,
     };
@@ -107,7 +116,7 @@ export async function POST(req: Request) {
     }
     const id = autoId();
     await TerminalDoc.create({ _id: `attendance_events/${id}`, parent: "attendance_events", docId: id, createTime: now, updateTime: now,
-      data: { title, date, type, attendees, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdAt: nowISO, updatedBy: by, updatedAt: nowISO } });
+      data: { title, date, type, attendees, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdByUid: a.uid, createdAt: nowISO, updatedBy: by, updatedAt: nowISO } });
     if (ce) await TerminalDoc.updateOne({ _id: `community_events/${b.ce}` }, { $set: { "data.attendanceEventId": id, updateTime: now } });
     await hubAudit(who, "EVENT CREATED", `${title} (${date}) — Type: ${type}${ce ? " — from Discord event, " + attendees.length + " pre-ticked" : ""} — via app`);
     return hubJson({ ok: true, id, msg: "Event created — " + title });

@@ -173,7 +173,7 @@ function build() {
     <span class="tb2-crumb" id="tb2Crumb"></span>
     <button class="tb3-pill tb3-op" id="tb3Op" aria-haspopup="true" aria-expanded="false" aria-controls="tb3OpDd" hidden><i class="tb3-dot" style="background:#f59e0b;color:#f59e0b"></i>NEXT EVENT <b id="tb3Cd">—</b></button>
     <button class="tb3-pill tb3-sys" id="tb3Sys" aria-haspopup="true" aria-expanded="false" aria-controls="tb3SysDd"><i class="tb3-dot" id="tb3SysDot"></i><span id="tb3SysTx">CORTANA · SITE</span></button>
-    <span class="tb3-pill tb3-clk" aria-label="UK time"><b id="tb3Clk">--:--</b><small>UK</small></span>
+    <span class="tb3-pill tb3-clk" aria-label="Your time"><b id="tb3Clk">--:--</b><small id="tb3Tz">--</small></span>
     <button class="tb2-search" id="tb2Search" aria-label="Search the terminal (Ctrl+K)">⌕ <span>SEARCH TERMINAL</span><kbd>CTRL K</kbd></button>
     <button class="tb2-ib" id="tb2Bell" aria-label="Alerts" aria-haspopup="true" aria-expanded="false" aria-controls="tb2Al">🔔<span class="tb2-badge" id="tb2AlBadge" hidden></span></button>
     <button class="tb2-ib" id="tb2Msg" aria-label="Open or close messages">✉<span class="tb2-badge" id="tb2MsgBadge" hidden></span></button>
@@ -211,7 +211,12 @@ function build() {
   $("#tb3Sys").onclick = (e) => { e.stopPropagation(); toggle($("#tb3Sys"), $("#tb3SysDd")); sysCheck(); };
   $("#tb3OpGo").onclick = () => { closeAll(); window.showPanel?.("panel-events"); };
   document.querySelectorAll("#tb2Mm .tb3-s").forEach((b) => (b.onclick = () => setMyStatus(b.dataset.st)));
-  const clk = () => ($("#tb3Clk").textContent = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }));
+  // 21 Nov (Chase, PST): the clock shows the viewer's OWN time + zone (e.g. 17:40 PST), not UK time.
+  const clk = () => {
+    const d = new Date();
+    $("#tb3Clk").textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const z = $("#tb3Tz"); if (z) z.textContent = new Intl.DateTimeFormat("en-US", { timeZoneName: "short" }).formatToParts(d).find((x) => x.type === "timeZoneName")?.value || "";
+  };
   clk(); setInterval(clk, 15000);
   new MutationObserver(() => $("#tb2Msg").classList.toggle("on", !document.getElementById("panel-msg2")?.classList.contains("hidden"))).observe(document.querySelector(".main-content") || document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
   $("#tb2Msg").onclick = () => { closeAll(); window.openMessagesV2 ? window.openMessagesV2() : window.toggleMsgPanel?.(); };
@@ -294,7 +299,7 @@ function drawOps() {
   $("#tb3Cd").textContent = ms <= 0 ? "LIVE NOW" : d ? `${d}D ${String(h).padStart(2, "0")}H` : `${h}H ${String(m).padStart(2, "0")}M`;
   $("#tb3OpList").innerHTML = next.map((e) => {
     const mine = (e.signups || []).find((s) => s.uid === uid);
-    const when = new Date(opStart(e)).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }).toUpperCase();
+    const when = new Date(opStart(e)).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase();
     return `<div class="tb3-row" style="flex-wrap:wrap"><b style="width:100%">${esc(e.title || "Op")}</b><span style="color:#7d8a99;font-size:10px">${when} UK · ${(e.signups || []).length} SIGNED UP</span><small style="color:${mine ? "#22e07a" : "#7d8a99"}">${mine ? "✓ " + esc(String(mine.choice || "SIGNED").toUpperCase()) : "NOT SIGNED"}</small></div>`;
   }).join("");
 }

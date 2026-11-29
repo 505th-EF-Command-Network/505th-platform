@@ -36,6 +36,7 @@ let unsubEv = null;
 let unsubPres = null;
 let presence = [];
 let busy = 0;
+const picked = new Set(); // 29 Nov: Ctrl+click rows → mark several at once
 let nf = { mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true };
 
 const roll = () =>
@@ -99,9 +100,17 @@ function presenceHtml() {
 }
 
 // ───────── render ─────────
+/** 29 Nov: full name of whoever created the event (old records saved a callsign, a uid or "Staff"). */
+function creatorName(e) {
+  const u = users.find((x) => x.id === e.createdByUid) || users.find((x) => x.id === e.createdBy);
+  if (u) return memberName(u);
+  if (e.createdBy && !/^staff$/i.test(String(e.createdBy))) return String(e.createdBy);
+  return linked(e)?.createdByName || "Staff";
+}
 function render() {
   const root = document.getElementById(ROOT);
   if (!root) return;
+  queueMicrotask(bulkBar);
   let b = root.querySelector(".body");
   if (!b) { b = document.createElement("div"); b.className = "body"; root.appendChild(b); }
   const tabBtn = (k, l) => `<button type="button" class="chip ${tab === k ? "on" : ""}" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`;
@@ -172,7 +181,7 @@ function eventHtml() {
   const sym = { p: '<span style="color:#22e07a">✓</span>', e: '<span style="color:#f59e0b">E</span>', a: '<span style="color:#4b5765">–</span>' };
   const head = editHead && !locked
     ? `<div class="g3" style="flex:1"><div><label for="ah_t">TITLE</label><input class="in" id="ah_t" value="${esc(e.title || "")}" maxlength="120"></div><div><label for="ah_d">DATE</label><input class="in" type="date" id="ah_d" value="${esc(e.date || "")}"></div><div><label for="ah_y">TYPE</label><select class="in" id="ah_y">${Object.entries(TYPE).map(([k, [l]]) => `<option value="${k}" ${e.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></div></div><button type="button" class="b sm" data-act="headcancel">CANCEL</button><button type="button" class="b sm gold" data-act="headsave">SAVE</button>`
-    : `<div style="min-width:0;flex:1"><h2>${esc(e.title || "Untitled")}</h2><span class="k">${fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style="color:${tc}">${tl}</span>${e.createdBy ? " · CREATED BY " + esc(String(e.createdBy).toUpperCase()) : ""}${c ? ' · <span style="color:#22e07a">LINKED TO DISCORD EVENT ✓</span>' : ""}</span></div>
+    : `<div style="min-width:0;flex:1"><h2>${esc(e.title || "Untitled")}</h2><span class="k">${fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style="color:${tc}">${tl}</span>${creatorName(e) ? " · CREATED BY " + esc(creatorName(e).toUpperCase()) : ""}${c ? ' · <span style="color:#22e07a">LINKED TO DISCORD EVENT ✓</span>' : ""}</span></div>
        ${locked ? "" : '<button type="button" class="b sm" data-act="headedit">✎ RENAME / DATE</button>'}<button type="button" class="b sm red" data-act="delete" ${locked ? 'disabled title="Unlock first"' : ""}>🗑 DELETE</button>`;
   const fb = (k, l) => `<button type="button" class="chip ${flt === k ? "on" : ""}" data-f="${k}" aria-pressed="${flt === k}">${l}</button>`;
   let rows = "";
@@ -186,7 +195,7 @@ function eventHtml() {
         const su = signup(c, u.id);
         const r = rateOf(u);
         const btn = s === "p" ? ["✓ PRESENT", "#22e07a"] : s === "e" ? ["E EXCUSED", "#f59e0b"] : ["– ABSENT", "#7d8a99"];
-        return `<tr class="${s}"><td><b>${esc(memberName(u))}</b> ${pg(u) ? `<span class="pg">${esc(pg(u))}</span>` : ""}<button type="button" class="rate" data-rate="${esc(u.id)}" title="Attendance rate — click to correct" style="color:${rateColor(r)}">${r == null ? "—" : r + "%"}</button></td>
+        return `<tr class="${s}${picked.has(u.id) ? " picked" : ""}" data-row="${esc(u.id)}"><td><b>${esc(memberName(u))}</b> ${pg(u) ? `<span class="pg">${esc(pg(u))}</span>` : ""}<button type="button" class="rate" data-rate="${esc(u.id)}" title="Attendance rate — click to correct" style="color:${rateColor(r)}">${r == null ? "—" : r + "%"}</button></td>
           <td class="k">${esc(u.squad || "—")}</td>
           <td>${su ? `<span style="color:${su.going ? "#a78bfa" : "#7d8a99"}">${esc(su.label)}${su.waiting ? " ⏳" : ""}</span>` : '<span class="k">—</span>'}</td>
           <td class="l3">${prior.length ? prior.map((x) => sym[stateOf(x, u.id)]).join(" ") : '<span class="k">—</span>'}</td>
@@ -204,7 +213,7 @@ function eventHtml() {
     <div class="bar tools"><input class="in rq" placeholder="Find member…" value="${esc(q)}" aria-label="Find member">${fb("ALL", `ALL ${m.length}`)}${fb("P", "PRESENT")}${fb("A", "ABSENT")}${c ? fb("S", `<span style="color:#a78bfa">SIGNED UP ${going.size}</span>`) : ""}<span class="sp"></span>
       ${c ? `<button type="button" class="b sm" data-act="tickgoing" ${locked ? "disabled" : ""}>✓ TICK ALL SIGNED UP (${going.size})</button>` : ""}<button type="button" class="b sm" data-act="clear" ${locked ? "disabled" : ""}>CLEAR ALL</button></div>
     <div class="tw"><table><thead><tr><th>MEMBER</th><th>SQUAD</th><th>DISCORD SIGN-UP</th><th>LAST 3 OPS</th><th>THIS OP</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">NOBODY MATCHES</td></tr>'}</tbody></table></div>
-    <p class="k" style="padding:6px 14px">Click THIS OP to cycle ✓ → E → –. Excused can have a short reason. Changes save as you go until you LOCK.</p>
+    <p class="k" style="padding:6px 14px">Click THIS OP to cycle ✓ → E → –, or <b>right-click</b> a member for the menu (Ctrl+click to pick several). Excused can have a short reason. Changes save as you go until you LOCK.</p>
     ${lock}`;
 }
 
@@ -264,6 +273,68 @@ function cycle(uid) {
   if (s === "e") delete reasons[uid];
   render();
   return save({ attendees: [...att], excused: [...exc], excusedReasons: reasons });
+}
+
+/** 29 Nov (same as the Hub): set several members to one state — p present · e excused (optional reason) · a absent. */
+function markMany(uids, st, reason) {
+  if (!cur || cur.locked) return notify("EVENT IS LOCKED — UNLOCK TO CORRECT", 1);
+  const att = new Set(cur.attendees || []), exc = new Set(cur.excused || []), reasons = { ...(cur.excusedReasons || {}) };
+  for (const uid of uids) {
+    att.delete(uid); exc.delete(uid);
+    if (st === "p") att.add(uid);
+    if (st === "e") { exc.add(uid); if (reason) reasons[uid] = reason.slice(0, 60); } else delete reasons[uid];
+  }
+  picked.clear();
+  render();
+  return save({ attendees: [...att], excused: [...exc], excusedReasons: reasons });
+}
+let menuEl = null;
+const closeMenu = () => { menuEl?.remove(); menuEl = null; };
+function openMenu(uids, x, y) {
+  closeMenu();
+  const one = uids.length === 1 ? users.find((u) => u.id === uids[0]) : null;
+  const signed = one && cur ? signup(linked(cur), one.id) : null;
+  const locked = !!cur?.locked;
+  menuEl = document.createElement("div");
+  menuEl.className = "att-menu";
+  menuEl.setAttribute("role", "menu");
+  menuEl.innerHTML = `<div class="t">${uids.length > 1 ? "MARK ALL" : "MARK"}<b>${esc(one ? memberName(one) : uids.length + " members")}</b>${one && !signed ? '<span style="color:#f59e0b">Didn\'t sign up in Discord</span>' : ""}${locked ? '<span style="color:#ff4d4d;display:block">🔒 Event is locked</span>' : ""}</div>
+    <button data-mk="p" role="menuitem" ${locked ? "disabled" : ""}><span style="color:#22e07a">✓</span>Present<kbd>P</kbd></button>
+    <button data-mk="e" role="menuitem" ${locked ? "disabled" : ""}><span style="color:#f59e0b">E</span>Excused…<kbd>E</kbd></button>
+    <button data-mk="a" role="menuitem" ${locked ? "disabled" : ""}><span style="color:#7d8a99">–</span>Absent<kbd>A</kbd></button>
+    ${one ? '<hr><button data-mk="file" role="menuitem"><span>📁</span>Open personnel file</button>' : ""}`;
+  document.body.appendChild(menuEl);
+  menuEl.style.left = Math.min(x, innerWidth - menuEl.offsetWidth - 8) + "px";
+  menuEl.style.top = Math.min(y, innerHeight - menuEl.offsetHeight - 8) + "px";
+  menuEl.querySelector("button:not(:disabled)")?.focus();
+  const go = async (k) => {
+    closeMenu();
+    if (k === "file") return window.openEditUser?.(uids[0]);
+    if (k === "e") {
+      const why = await ask({ kind: "reason", optional: true, title: "EXCUSED", item: one ? memberName(one) : uids.length + " members", label: "REASON (OPTIONAL · STAFF ONLY)", go: "MARK EXCUSED" });
+      if (why == null) return;
+      return markMany(uids, "e", why);
+    }
+    markMany(uids, k);
+  };
+  menuEl.addEventListener("click", (ev) => { const b = ev.target.closest("[data-mk]"); if (b && !b.disabled) go(b.dataset.mk); });
+  menuEl.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") return closeMenu();
+    const k = { p: "p", e: "e", a: "a" }[ev.key.toLowerCase()];
+    if (k && !locked) { ev.preventDefault(); return go(k); }
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); const bs = [...menuEl.querySelectorAll("button:not(:disabled)")], i = bs.indexOf(document.activeElement); bs[(i + (ev.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+  });
+}
+document.addEventListener("mousedown", (ev) => { if (menuEl && !ev.target.closest(".att-menu")) closeMenu(); });
+function bulkBar() {
+  let b = document.getElementById("attBulk");
+  if (picked.size < 2) { b?.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "attBulk"; b.className = "att-bulk"; document.body.appendChild(b);
+    b.addEventListener("click", async (ev) => { const x = ev.target.closest("[data-bk]"); if (!x) return; const k = x.dataset.bk;
+      if (k === "x") { picked.clear(); render(); return; }
+      if (k === "e") { const why = await ask({ kind: "reason", optional: true, title: "EXCUSED", item: picked.size + " members", label: "REASON (OPTIONAL · STAFF ONLY)", go: "MARK EXCUSED" }); if (why == null) return; return markMany([...picked], "e", why); }
+      markMany([...picked], k); }); }
+  b.innerHTML = `<b>${picked.size} SELECTED</b><button data-bk="p" style="color:#22e07a;border-color:#22e07a99">✓ PRESENT</button><button data-bk="e" style="color:#f59e0b;border-color:#f59e0b99">E EXCUSED…</button><button data-bk="a" style="color:#7d8a99;border-color:#7d8a9999">– ABSENT</button><button data-bk="x" aria-label="Clear selection">✕</button>`;
 }
 
 /** Recount every member's stats from all locked events (same rules as the original). */
@@ -345,9 +416,9 @@ async function createEvent() {
   if (events.some((e) => e.title === title && e.date === date)) return notify("AN EVENT WITH THIS NAME AND DATE ALREADY EXISTS", 1);
   const ce = nf.mode === "discord" ? comm.find((c) => c.id === nf.ce) : null;
   const attendees = ce && nf.tickGoing ? goingUids(ce).filter((uid) => users.some((u) => u.id === uid)) : [];
-  const by = me?.callsign || memberName(me) || "Staff";
+  const by = memberName(me) || me?.callsign || "Staff"; // 29 Nov: full name (was callsign)
   try {
-    const ref = await addDoc(collection(db, "attendance_events"), { title, date, type, attendees, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdAt: new Date().toISOString(), updatedBy: by, updatedAt: new Date().toISOString() });
+    const ref = await addDoc(collection(db, "attendance_events"), { title, date, type, attendees, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdByUid: me?.id || me?.uid || "", createdAt: new Date().toISOString(), updatedBy: by, updatedAt: new Date().toISOString() });
     if (ce) await updateDoc(doc(db, "community_events", ce.id), { attendanceEventId: ref.id }).catch(() => notify("CREATED — BUT COULD NOT LINK THE DISCORD EVENT", 1));
     await audit("battalion_ops", "EVENT CREATED", `${title} (${date}) — Type: ${type}${ce ? " — from Discord event, " + attendees.length + " pre-ticked" : ""}`);
     notify("EVENT CREATED — " + title);
@@ -370,6 +441,14 @@ window.attV3 = {
 
 // ───────── styles ─────────
 const CSS = `
+.att-menu{position:fixed;z-index:9999;min-width:230px;background:#0a1018;border:1px solid #00D9FF;box-shadow:0 10px 30px rgba(0,0,0,.6);padding:4px 0;font-family:Rajdhani,sans-serif}
+.att-menu .t{padding:6px 12px;font-size:11px;letter-spacing:1.5px;color:#7d8a99;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:3px}.att-menu .t b{display:block;color:#fff;font-size:13px;letter-spacing:.5px}
+.att-menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;color:#dfe7ee;padding:7px 12px;font:600 12.5px Rajdhani,sans-serif;letter-spacing:1px;cursor:pointer;text-align:left}
+.att-menu button:hover,.att-menu button:focus{background:rgba(0,217,255,.1);outline:none}.att-menu button:disabled{opacity:.4;cursor:default}
+.att-menu kbd{margin-left:auto;font:10px monospace;color:#7d8a99;border:1px solid rgba(255,255,255,.15);padding:0 4px}.att-menu hr{border:0;border-top:1px solid rgba(255,255,255,.08);margin:3px 0}
+.att-bulk{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9998;background:#0a1018;border:1px solid #00D9FF;padding:8px 12px;display:flex;gap:8px;align-items:center;font:600 11px Rajdhani,sans-serif;letter-spacing:1.5px}
+.att-bulk b{color:#fff;margin-right:4px}.att-bulk button{background:none;border:1px solid rgba(255,255,255,.2);color:#c6d0da;padding:4px 10px;font:inherit;cursor:pointer}
+#${ROOT} tr[data-row]{cursor:context-menu}#${ROOT} tr.picked td{background:rgba(0,217,255,.08)!important}#${ROOT} tr.picked td:first-child{box-shadow:inset 3px 0 0 #00D9FF}
 #${ROOT} .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}#${ROOT} .sp{flex:1}
 #${ROOT} .h1{font:700 20px Rajdhani,sans-serif;letter-spacing:4px;color:#00D9FF}
 #${ROOT} .k{font:10.5px "Share Tech Mono",monospace;letter-spacing:1px;color:#7d8a99}
@@ -419,6 +498,18 @@ onReady(() => {
   addCss(ROOT, CSS);
   if (!root.querySelector(".body")) root.innerHTML = '<div class="body"><div class="empty">LOADING…</div></div>';
 
+  // 29 Nov: right-click a member → menu; Shift+F10 / Menu key on a THIS OP button does the same.
+  root.addEventListener("contextmenu", (ev) => {
+    const row = ev.target.closest("[data-row]");
+    if (!row) return;
+    ev.preventDefault();
+    const id = row.dataset.row;
+    openMenu(picked.size > 1 && picked.has(id) ? [...picked] : [id], ev.clientX, ev.clientY);
+  });
+  root.addEventListener("keydown", (ev) => {
+    const cy = ev.target.closest?.("[data-cyc]");
+    if (cy && ((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) { ev.preventDefault(); const r = cy.getBoundingClientRect(); openMenu([cy.dataset.cyc], r.left, r.bottom); }
+  });
   root.addEventListener("click", async (ev) => {
     const t = ev.target;
     const rate = t.closest("[data-rate]");
@@ -427,6 +518,8 @@ onReady(() => {
       if (u) window.editAttMonthlyRate?.(u.id, memberName(u), u.opsAttended || 0, u.opsEligible || 0);
       return;
     }
+    const row = t.closest("[data-row]");
+    if (row && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); const id = row.dataset.row; picked.has(id) ? picked.delete(id) : picked.add(id); render(); return; }
     const cy = t.closest("[data-cyc]");
     if (cy) return cycle(cy.dataset.cyc);
     const e = t.closest("[data-ev]");

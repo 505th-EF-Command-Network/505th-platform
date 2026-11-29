@@ -23,7 +23,7 @@ export const THEMES = { cyan: { name: "505th Cyan", accent: "#00d9ff", panel: "#
   olive: { name: "Olive Drab", accent: "#9bbf4a", panel: "#0c0f0a", panel2: "#11150e" }, night: { name: "Night Ops", accent: "#ff4d4d", panel: "#070707", panel2: "#0c0b0b" } } as const;
 export const ACCENTS = ["#00d9ff", "#c9a227", "#9bbf4a", "#ff4d4d", "#a78bfa", "#f472b6"];
 export const DEFAULT_SETTINGS: AppSettings = {
-  startup: false, closeToTray: true, openOn: "dashboard", textSize: "m", anim: "on", contrast: false, time: "uk",
+  startup: false, closeToTray: true, openOn: "dashboard", textSize: "m", anim: "on", contrast: false, time: "local",
   tz: "", tzPin: false, clocks: [], dateStyle: "dmy", h24: true, autoUpdate: true, channel: "stable",
   look: { theme: "cyan", accent: "", platoon: false, nightAuto: false, nightFrom: "22:00", nightTo: "07:00", glow: 50, corners: "sharp", bg: "grid", bgUrl: "", bgBlur: 6, bgDark: 70, cards: 100, side: "full", density: "normal", cb: false },
   a11y: { style: "edge", color: "#f59e0b", until: false, safe: false, stay: false, away: true, soundText: true, plain: false, easyFont: false, lines: "normal", focus: false, big: false, moreTime: false, reader: false },

@@ -1,3 +1,7 @@
+505th Command Network v0.4.21
+- Attendance Tracker: right-click a member for Present / Excused… / Absent / Open personnel file (works for people who didn't sign up); Ctrl+click to mark several at once
+- Top bar clock now shows YOUR time by default (Settings → Time & Region to switch to UK)
+
 505th Command Network v0.4.20
 - Quick Post + Send Message are now one page: 📡 TRANSMISSION (Cortana Command) with ✉ MESSAGE and 🖼 PHOTOS tabs
 
