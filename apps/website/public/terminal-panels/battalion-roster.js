@@ -125,6 +125,21 @@ function render() {
 }
 
 // ───────── monthly reset banner ─────────
+// 30 Nov 2026: the reset runs at 00:00 PACIFIC time on the 1st (PST / PDT) — live countdown in the banner.
+function resetAt(m) {
+  const utc = new Date(`${m}-01T00:00:00Z`);
+  const off = Number(utc.toLocaleString("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", hourCycle: "h23" }));
+  return utc.getTime() + (24 - off) * 3600000;
+}
+function countdown(at) {
+  const ms = at - Date.now();
+  if (ms <= 0) return "DUE NOW";
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4), sec = Math.floor((ms % 6e4) / 1e3);
+  const p = (n) => String(n).padStart(2, "0");
+  return d ? `IN ${d}D ${p(h)}:${p(m)}:${p(sec)}` : `IN ${p(h)}:${p(m)}:${p(sec)}`;
+}
+const myTime = (at) => { const t = new Date(at); return `${t.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ${new Intl.DateTimeFormat("en-US", { timeZoneName: "short" }).formatToParts(t).find((x) => x.type === "timeZoneName")?.value || ""}`; };
+setInterval(() => { if (document.hidden) return; document.querySelectorAll(".rs-cd").forEach((el) => { el.textContent = countdown(Number(el.dataset.at)); }); }, 1000);
 const monLabel = (m) => { const [y, mo] = String(m).split("-").map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).toUpperCase(); };
 function bannerHtml() {
   const cur = meta.month || ukMonth(), next = shiftMonth(cur, 1), last = meta.lastAttendanceReset || "";
@@ -135,12 +150,12 @@ function bannerHtml() {
     pollT = setTimeout(() => load().catch(() => {}), 5000);
     return `<div class="reset run" role="status"><span><b>◷ RESET RUNNING…</b> — by ${esc(run.by || "?")} · ${run.total ? `${run.done} / ${run.total} members done` : "starting"}<small>Don't close the page if you started it.</small></span></div>`;
   }
-  const [y, mo] = next.split("-").map(Number);
-  const days = Math.max(0, Math.ceil((Date.UTC(y, mo - 1, 1) - Date.now()) / 864e5));
+  const at = resetAt(next);
+  const days = Math.max(0, Math.ceil((at - Date.now()) / 864e5));
   if (last >= next) return `<div class="reset ok"><span><b>✓ ${monLabel(next)} RESET DONE EARLY</b> — ${esc(ukDate(meta.lastResetAt, { day: "2-digit", month: "short" }).toUpperCase())} by ${esc(meta.lastResetBy || "—")} · Cortana will skip it on the 1st.</span></div>`;
   if (last === cur) {
     const by = meta.lastResetAt ? `${ukDate(meta.lastResetAt, { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()} ${new Date(meta.lastResetAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })} by ${meta.lastResetBy || "—"}` : "done";
-    return `<div class="reset ${days <= 3 ? "due" : "ok"}"><span><b>✓ ${monLabel(cur)} RESET DONE</b> — ${esc(by)}${meta.lastResetPromoted != null ? ` · ${meta.lastResetPromoted} got +1 PT` : ""}${meta.lastResetSaved ? ` · ${monLabel(meta.lastResetSaved)} saved to History` : ""}<small>Next reset: 01 ${monLabel(next)} (in ${days} day${days === 1 ? "" : "s"}) — Cortana runs it at 00:00 UK time.${days <= 3 ? " Only run early if the Commander asks." : ""}</small></span>${days <= 3 && can ? '<button class="b sm r" data-act="reset" data-mode="early">RUN EARLY…</button>' : ""}</div>`;
+    return `<div class="reset ${days <= 3 ? "due" : "ok"}"><span><b>✓ ${monLabel(cur)} RESET DONE</b> — ${esc(by)}${meta.lastResetPromoted != null ? ` · ${meta.lastResetPromoted} got +1 PT` : ""}${meta.lastResetSaved ? ` · ${monLabel(meta.lastResetSaved)} saved to History` : ""}<small>Next reset: <b class="rs-cd" data-at="${at}">${countdown(at)}</b> — 00:00 PST, 01 ${monLabel(next)} (${esc(myTime(at))} your time). Cortana runs it.${days <= 3 ? " Only run early if the Commander asks." : ""}</small></span>${days <= 3 && can ? '<button class="b sm r" data-act="reset" data-mode="early">RUN EARLY…</button>' : ""}</div>`;
   }
   return `<div class="reset miss" role="alert"><span><b>⚠ ${monLabel(cur)} RESET HAS NOT RUN</b> — Cortana may have been offline at midnight.<small>Running it now: saves ${monLabel(shiftMonth(cur, -1))} to History → +1 PT for 3/3 → ATT back to 0/3. Events already locked this month are kept.</small></span>${can ? '<button class="b sm red" data-act="reset" data-mode="missed">↻ RUN RESET NOW</button>' : '<span class="s2">ASK STAFF TO RUN IT</span>'}</div>`;
 }
