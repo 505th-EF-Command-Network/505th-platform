@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 type U = Record<string, any>;
 /** Same list as the Terminal's Battalion Roster (battalion-roster.js RIBBONS). */
 const RIBBONS = ["Training Ribbon", "Commendation Ribbon", "Ribbon C"];
-const ukMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7);
+const ukMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7); // unit month = Pacific time (30 Nov 2026)
 const str = (v: unknown, max = 400) => String(v ?? "").trim().slice(0, max);
 const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : new Date().toISOString().slice(0, 10));
 const autoId = () => Array.from(randomBytes(20), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b % 62]).join("");

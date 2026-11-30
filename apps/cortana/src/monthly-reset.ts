@@ -1,5 +1,5 @@
 /**
- * Monthly attendance reset — runs at 00:00 on the 1st (UK time). Checked every minute, so
+ * Monthly attendance reset — runs at 00:00 on the 1st, PACIFIC time (30 Nov 2026: the 505th is a PST unit; was UK time). Checked every minute, so
  * if Cortana was offline at midnight it runs as soon as it is back.
  *
  * Same rules as the website (public/terminal-panels/attendance-core.js — keep the two in step):
@@ -26,7 +26,8 @@ export const RANK_ABBR: Record<string, string> = {
 type U = Record<string, any> & { id: string };
 type Ev = Record<string, any> & { id: string };
 
-const ukMonth = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7);
+/** Unit month "YYYY-MM" in Pacific time (PST / PDT). Name kept so the rest of the file is unchanged. */
+const ukMonth = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7);
 function prevMonth(m: string) {
   const [y, mo] = m.split("-").map(Number);
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
@@ -108,17 +109,17 @@ export async function runMonthlyReset(month: string, by: string) {
   }
 }
 
-/** 00:00 UK time on the 1st of "YYYY-MM" (handles GMT / BST). */
+/** 00:00 Pacific time on the 1st of "YYYY-MM" (handles PST / PDT). */
 function monthStartUk(m: string) {
   const utc = new Date(`${m}-01T00:00:00Z`);
-  const ukHour = Number(utc.toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }));
-  return new Date(utc.getTime() - (ukHour ? 3600_000 : 0));
+  const off = Number(utc.toLocaleString("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", hourCycle: "h23" })); // 16 (PST, UTC-8) or 17 (PDT, UTC-7) on the day before
+  return new Date(utc.getTime() + (24 - off) * 3600_000);
 }
 
 export function startMonthlyReset() {
   const tick = async () => {
     const m = ukMonth();
-    // Access Log (denied sign-ins) starts fresh each month: remove anything from before the 1st (UK).
+    // Access Log (denied sign-ins) starts fresh each month: remove anything from before the 1st (Pacific).
     const r = await AccessAttempt.deleteMany({ at: { $lt: monthStartUk(m) } }).catch(() => null);
     if (r?.deletedCount) log.info(`Access Log: cleared ${r.deletedCount} attempts from before ${m}`);
     const meta = (await TerminalDoc.findById(META, { data: 1 }).lean().catch(() => null))?.data as Record<string, any> | undefined;

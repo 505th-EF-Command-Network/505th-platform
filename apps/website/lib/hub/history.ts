@@ -3,7 +3,7 @@ import { TerminalDoc } from "@505th/db";
 import { memberName } from "@/lib/hub/members";
 
 type U = Record<string, any>;
-export const ukMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7);
+export const ukMonth = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7); // unit month = Pacific time (30 Nov 2026)
 const counted = (u: U) => u.status !== "pending" && u.status !== "denied";
 
 /** Locked attendance events + all users (fresh). */

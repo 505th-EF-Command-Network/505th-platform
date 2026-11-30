@@ -1,4 +1,5 @@
 505th Command Network v0.4.21
+- Monthly attendance reset now happens at 00:00 Pacific time (PST) on the 1st, not UK midnight
 - Attendance Tracker: right-click a member for Present / Excused… / Absent / Open personnel file (works for people who didn't sign up); Ctrl+click to mark several at once
 - Top bar clock now shows YOUR time by default (Settings → Time & Region to switch to UK)
 

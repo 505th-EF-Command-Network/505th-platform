@@ -150,7 +150,7 @@ export async function getPromotionTracker(memberId: string): Promise<PromotionTr
   if (!uid) return null;
   const u = (await TerminalDoc.findById(`users/${uid}`, { "data.attendance": 1, "data.promotionTracker": 1 }).lean())?.data as Record<string, unknown> | undefined;
   if (!u) return null;
-  const now = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7);
+  const now = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7); // unit month = Pacific time
   // A mid-month manual snapshot can be named after the current month — skip it, "this month" is shown live.
   const hist = await TerminalDoc.find({ parent: "attendance_history", docId: { $ne: now } }, { docId: 1, data: 1 }).sort({ docId: -1 }).limit(4).lean();
   const months: PromotionTracker["months"] = hist.reverse().map((h) => {

@@ -9,7 +9,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "/terminal-shim/firestore.js";
 import { ask, audit, db, memberName, notify } from "./_common.js";
 
-const ym = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" }).slice(0, 7); // UK month
+const ym = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7); // unit month = Pacific time (30 Nov 2026, was UK)
 const shiftMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0"); };
 const nowISO = () => new Date().toISOString();
 const counted = (u) => u.status !== "pending" && u.status !== "denied";

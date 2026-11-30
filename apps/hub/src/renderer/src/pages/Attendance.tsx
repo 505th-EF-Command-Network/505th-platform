@@ -73,7 +73,7 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
   if (!d) return <main className="grid flex-1 place-items-center text-[12px] tracking-[2px] text-dim">LOADING…</main>;
 
   const e = d.events.find((x) => x.id === cur) ?? null;
-  const ym = today().slice(0, 7);
+  const ym = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }).slice(0, 7); // unit month = Pacific time (30 Nov 2026)
   const tA = roll.reduce((s, u) => s + u.opsAttended, 0), tE = roll.reduce((s, u) => s + u.opsEligible, 0);
   const all = tE ? Math.round((tA / tE) * 100) : 0;
   const ml = d.events.filter((x) => x.locked && x.date.startsWith(ym));
