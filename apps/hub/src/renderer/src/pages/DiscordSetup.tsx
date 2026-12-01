@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ukTime } from "../ui";
+import { FileWindow } from "./Personnel";
 
 /**
  * COMMAND CENTRE → SETTINGS (approved mocks 1 Dec). Access "set". One API: /api/hub/discord-setup.
- * SetupWizard · DiscordSync · DiscordLink · RoleMap.
+ * SetupWizard · DiscordSync · DiscordConnections (invite link + webhooks) · RoleMap.
  */
 type Ch = { id: string; name: string; parent: string; botCanSend: boolean };
 type Role = { id: string; name: string; color: string; botCanAssign: boolean; members: number };
 type Change = { kind: string; what: string; text: string; id: string };
-type Link = { uid: string; name: string; rank: string; discordId: string; discordName: string; status: "ok" | "none" | "left"; suggest: { id: string; name: string; display: string } | null };
 type D = {
   bot: { online: boolean; botTag: string; guildName: string; memberCount: number | null; missingPerms: string[] };
   channels: Ch[]; roles: Role[];
@@ -17,7 +17,8 @@ type D = {
   sync: { atISO: string; by: string; counts: { channels?: number; roles?: number; members?: number }; changes: Change[]; changesAtISO: string; history: { atISO: string; by: string; changes: number }[] };
   staff: Record<string, string[]>; staffCounts: Record<string, number>;
   ranks: { key: string; roleId: string; count: number }[]; units: { key: string; roleId: string; count: number }[];
-  goneRoles: string[]; links: Link[]; discordMembers: { id: string; name: string; display: string }[];
+  connections: { uid: string; name: string; platoon: string; discordName: string; status: "ok" | "never" | "left" | "none"; leftISO: string; lastSignInISO: string }[];
+  goneRoles: string[]; invite: string; hooks: { key: string; label: string; desc: string; set: boolean; last4: string }[];
 };
 type Tone = "ok" | "wa" | "er" | "in" | "mu";
 const STAFF_L: Record<string, string> = { commander: "Commander", officer: "Officer", developer: "Developer", staff_nco: "Staff NCO", nco: "NCO", recruiter: "Recruiter" };
@@ -176,39 +177,56 @@ export function DiscordSync() {
   }}</Shell>;
 }
 
-/* ───────────── DISCORD LINK ───────────── */
-export function DiscordLink() {
+/* ───────────── DISCORD CONNECTIONS (invite link + webhooks — same as website Settings) ───────────── */
+const CONN: Record<string, [Tone, string]> = { ok: ["ok", "● CONNECTED"], never: ["wa", "◐ NEVER SIGNED IN"], left: ["er", "○ LEFT DISCORD"], none: ["mu", "NO DISCORD"] };
+export function DiscordConnections({ me }: { me: string }) {
   const s = useSetup("panel-cmd-settings");
+  const [tab, setTab] = useState<"discord" | "hooks" | "members">("discord");
   const [q, setQ] = useState("");
-  const [show, setShow] = useState<"need" | "all">("need");
-  const [pick, setPick] = useState<string | null>(null);
-  const [pickId, setPickId] = useState("");
-  return <Shell title="🔗 Discord Link" sub="MATCH EACH UNIT MEMBER TO THEIR DISCORD ACCOUNT · MEMBERS LINK THEMSELVES WHEN THEY SIGN IN — USE THIS ONLY TO FIX GAPS" s={s}>{(d) => {
-    const n = (st: string) => d.links.filter((l) => l.status === st).length;
-    const rows = d.links.filter((l) => (show === "all" || l.status !== "ok") && (!q || `${l.name} ${l.discordName}`.toLowerCase().includes(q.toLowerCase())));
-    const link = async (l: Link, id: string, nm: string) => {
-      if (!window.confirm(`Link ${l.name} to Discord account "${nm}"?\n\nThat Discord account will sign in as ${l.name}.${l.discordId ? " The old account is signed out." : ""}`)) return;
-      if (await s.act({ action: "link", uid: l.uid, discordId: id }, `✓ ${l.name.toUpperCase()} LINKED`)) setPick(null);
-    };
-    const unlink = async (l: Link) => { if (window.confirm(`Unlink ${l.name} from Discord?\n\nThey are signed out and can't sign in until linked again.`)) await s.act({ action: "unlink", uid: l.uid }, `${l.name.toUpperCase()} UNLINKED`); };
+  const [show, setShow] = useState("all");
+  const [file, setFile] = useState<string | null>(null);
+  const [invite, setInvite] = useState<string | null>(null);
+  const [hooks, setHooks] = useState<Record<string, string>>({});
+  return <Shell title="🔗 Discord Connections" sub="COMMANDER / DEVELOPER ONLY · WEBHOOK LINKS ARE NEVER SHOWN IN FULL" s={s}>{(d) => {
+    const inv = invite ?? d.invite;
+    const tb = (k: "discord" | "hooks" | "members", l: string) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+      className={`border px-4 py-1.5 text-[11px] tracking-[2px] ${tab === k ? "border-[#f59e0b] text-[#f59e0b]" : "border-white/10 text-dim hover:text-white"}`}>{l}</button>;
+    const saveHooks = async () => { if (await s.act({ action: "webhooks", hooks }, "✓ WEBHOOKS SAVED")) setHooks({}); };
     return <>
-      <div className="mb-4 grid grid-cols-3 gap-2.5"><Stat l="LINKED" v={String(n("ok"))} c="#22e07a" /><Stat l="NOT LINKED" v={String(n("none"))} c="#f59e0b" /><Stat l="LINKED BUT LEFT SERVER" v={String(n("left"))} c="#ff4d4d" /></div>
-      <Card>
-        <div className="mb-2.5 flex gap-2"><input aria-label="Search" placeholder="Search name or Discord…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inp} flex-1`} />
-          <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as "need" | "all")} className={`${inp} w-[200px]`}><option value="need">Show: needs attention</option><option value="all">Show: all</option></select></div>
-        {!rows.length ? <p className="m-0 py-4 text-center text-[12px] text-dim">{show === "need" && !q ? "✓ Everyone is linked and in the server." : "No matches."}</p> :
-        <table className="w-full border-collapse"><thead><tr><th className={th}>MEMBER</th><th className={th}>DISCORD</th><th className={th}>STATUS</th><th className={th} /></tr></thead><tbody>
-          {rows.map((l) => <tr key={l.uid}><td className={td}>{l.name}</td>
-            <td className={td}>{pick === l.uid ? <select aria-label={`Discord account for ${l.name}`} autoFocus value={pickId} onChange={(e) => setPickId(e.target.value)} className={`${inp} w-full`}><option value="">— pick an account —</option>{d.discordMembers.map((m) => <option key={m.id} value={m.id}>{m.display} ({m.name})</option>)}</select>
-              : l.discordId ? <span className="font-mono text-[11.5px]">{l.discordName || "unknown"} · {l.discordId.slice(0, 6)}…</span>
-              : <>—{l.suggest && <small className="ml-2 text-dim">suggested: <b className="text-white">{l.suggest.display}</b> ({l.suggest.name})</small>}</>}</td>
-            <td className={td}>{l.status === "ok" ? tag("ok", "✓ LINKED") : l.status === "left" ? tag("er", "LEFT SERVER") : tag("wa", "NOT LINKED")}</td>
-            <td className={`${td} whitespace-nowrap text-right`}>{pick === l.uid
-              ? <><button type="button" className={pri} disabled={!pickId || s.busy} onClick={() => { const m = d.discordMembers.find((x) => x.id === pickId); if (m) void link(l, m.id, `${m.display} (${m.name})`); }}>LINK</button> <button type="button" className={sec} onClick={() => setPick(null)}>CANCEL</button></>
-              : <>{l.suggest && <button type="button" className={pri} disabled={s.busy} onClick={() => void link(l, l.suggest!.id, `${l.suggest!.display} (${l.suggest!.name})`)}>LINK SUGGESTED</button>}{" "}
-                <button type="button" className={sec} onClick={() => { setPick(l.uid); setPickId(""); }}>{l.discordId ? "CHANGE" : "PICK…"}</button>{" "}
-                {l.discordId && <button type="button" className={`${btn} border-bad/40 text-bad`} disabled={s.busy} onClick={() => void unlink(l)}>UNLINK</button>}</>}</td></tr>)}</tbody></table>}
-        <p className="mb-0 mt-2 text-[11.5px] text-dim">Only accounts in the Discord server (from the last sync) can be picked. Every change is in the Audit Log.</p></Card>
+      <div role="tablist" className="mb-3 flex gap-1.5">{tb("discord", "DISCORD")}{tb("hooks", "WEBHOOKS")}{tb("members", "MEMBERS CONNECTION")}</div>
+      {file && <FileWindow id={file} me={me} onClose={() => setFile(null)} />}
+      {tab === "members" ? (() => {
+        const n = (k: string) => d.connections.filter((c) => c.status === k).length;
+        const rows = d.connections.filter((c) => (show === "all" || c.status === show) && (!q || `${c.name} ${c.discordName}`.toLowerCase().includes(q.toLowerCase())));
+        const when = (iso: string) => !iso ? "—" : Date.now() - Date.parse(iso) < 864e5 && new Date(iso).toDateString() === new Date().toDateString() ? `today ${ukTime(iso)}` : ago(iso);
+        return <>
+          <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4"><Stat l="● CONNECTED" v={String(n("ok"))} c="#22e07a" /><Stat l="◐ IN DISCORD · NEVER SIGNED IN" v={String(n("never"))} c="#f59e0b" />
+            <Stat l="○ DISCONNECTED · LEFT DISCORD" v={String(n("left"))} c="#ff4d4d" /><Stat l="NO DISCORD ON FILE" v={String(n("none"))} c="#8a9a9a" /></div>
+          <Card>
+            <div className="mb-2.5 flex gap-2"><input aria-label="Search" placeholder="Search name or Discord…" value={q} onChange={(e) => setQ(e.target.value)} className={`${inp} flex-1`} />
+              <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)} className={`${inp} w-[200px]`}><option value="all">Show: all</option><option value="ok">Connected</option><option value="never">Never signed in</option><option value="left">Disconnected</option><option value="none">No Discord</option></select></div>
+            {!rows.length ? <p className="m-0 py-4 text-center text-[12px] text-dim">No matches.</p> :
+            <table className="w-full border-collapse"><thead><tr><th className={th}>MEMBER</th><th className={th}>PLATOON</th><th className={th}>DISCORD</th><th className={th}>STATUS</th><th className={th}>LAST SIGN-IN</th></tr></thead><tbody>
+              {rows.map((c) => <tr key={c.uid}><td className={td}><button type="button" className="text-left hover:text-cyan hover:underline" onClick={() => setFile(c.uid)}>{c.name}</button></td><td className={td}>{c.platoon || "—"}</td>
+                <td className={`${td} font-mono text-[11.5px] text-dim`}>{c.discordName || "—"}</td>
+                <td className={td}>{tag(...CONN[c.status]!)}{c.leftISO && <small className="ml-2 text-dim">left {new Date(c.leftISO).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</small>}</td>
+                <td className={`${td} font-mono text-[11.5px] text-dim`}>{when(c.lastSignInISO)}</td></tr>)}</tbody></table>}
+            <p className="mb-0 mt-2 text-[11.5px] text-dim">Read only — updates after each Discord Sync. CONNECTED = in the 505th Discord and has signed in to the website or Hub. LEFT DISCORD = their Discord account isn't in the server any more. Click a name to open their personnel file.</p></Card>
+        </>;
+      })() : tab === "discord" ? <Card>
+        <label htmlFor="cnInv" className="mb-1.5 block text-[10px] tracking-[2px] text-dim">DISCORD INVITE LINK (WEBSITE "JOIN DISCORD" BUTTONS)</label>
+        <div className="flex gap-2"><input id="cnInv" value={inv} onChange={(e) => setInvite(e.target.value)} placeholder="https://discord.gg/…" className={`${inp} flex-1`} />
+          <button type="button" className={sec} disabled={!inv} onClick={() => window.open(inv, "_blank")}>TEST LINK</button></div>
+        <div className="mt-3 flex justify-end"><button type="button" className={`${btn} border-[#f59e0b] bg-[#f59e0b] text-black`} disabled={s.busy || inv === d.invite}
+          onClick={() => void s.act({ action: "invite", url: inv.trim() }, "✓ INVITE LINK SAVED").then((ok) => ok && setInvite(null))}>{s.busy ? "SAVING…" : "SAVE"}</button></div></Card>
+      : <Card>
+        <p className="mt-0 text-[11.5px] text-dim">Where the terminal posts notices. Saved links show as ••••• — paste a new one to replace it; leave empty to keep.</p>
+        {d.hooks.map((h) => <div key={h.key} className="grid grid-cols-[210px_1fr_auto] items-center gap-3 border-b border-white/5 py-2">
+          <div><b className="text-[12px] tracking-[2px]">{h.label}</b><small className="block text-[11px] text-dim">{h.desc}</small></div>
+          <input aria-label={`${h.label} webhook`} value={hooks[h.key] ?? ""} onChange={(e) => setHooks({ ...hooks, [h.key]: e.target.value })}
+            placeholder={h.set ? `•••••••••••••••${h.last4}  (SET — PASTE TO REPLACE)` : "NOT SET — PASTE A DISCORD WEBHOOK LINK"} className={inp} />
+          {hooks[h.key]?.trim() ? tag("in", "NEW") : h.set ? tag("ok", "✓ SET") : tag("mu", "EMPTY")}</div>)}
+        <div className="mt-3 flex justify-end"><button type="button" className={`${btn} border-[#f59e0b] bg-[#f59e0b] text-black`} disabled={s.busy || !Object.values(hooks).some((v) => v.trim())} onClick={() => void saveHooks()}>{s.busy ? "SAVING…" : "SAVE"}</button></div></Card>}
     </>;
   }}</Shell>;
 }

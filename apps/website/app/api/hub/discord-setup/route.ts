@@ -1,16 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { TerminalDoc } from "@505th/db";
+import { AuditLog, HubSession, Member, TerminalDoc } from "@505th/db";
 import { getHubActor, hubAudit, hubJson } from "@/lib/hub/auth";
 import { PLATOONS, RANKS } from "@/lib/hub/members";
 import { can } from "@/lib/terminal/access";
-import { syncMember } from "@/lib/terminal/fs";
 
 export const dynamic = "force-dynamic";
 /**
  * COMMAND CENTRE → SETTINGS (approved mocks 1 Dec): Cortana Setup Wizard · Discord Sync · Discord Link · Discord Role Map. Access "set".
  * Reads: bot_status/cortana, bot_status/discord_sync (Cortana writes after each sync), discord_channels, discord_roles,
- * settings/cortana, settings/discord_role_map (staff), settings/discord_sync (ranks / units), users.
- * Writes only the fields each page owns. Linking a Discord account goes through syncMember (signs the old account out).
+ * settings/cortana, settings/discord_role_map (staff), settings/discord_sync (ranks / units), settings/site (invite), settings/webhooks, users.
+ * Writes only the fields each page owns. Webhook links are NEVER sent to the app — only "set" + the last 4 characters.
  */
 type U = Record<string, any>;
 const data = async (id: string) => ((await TerminalDoc.findById(id, { data: 1 }).lean())?.data ?? {}) as U;
@@ -27,25 +26,39 @@ const STAFF = ["commander", "officer", "developer", "staff_nco", "nco", "recruit
 const get = (o: U, path: string) => path.split(".").reduce<any>((x, k) => (x == null ? x : x[k]), o);
 const counted = (u: U) => u.status !== "pending" && u.status !== "denied";
 const name = (u: U) => [String(u.rank || "").split("/").pop()?.trim(), u.callsign || u.name || u.displayName].filter(Boolean).join(" ") || "Unknown";
-const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const HOOKS: [string, string, string][] = [["registration", "NEW SIGN-UP", "When a new member signs up after BCT"], ["approved", "BCT APPROVED", "When staff approve / deny"],
+  ["promote", "PROMOTIONS", "Promotions and awards"], ["warning", "WARNINGS", "Warnings on a member's file"], ["platoon", "PLATOON TRANSFERS", "Platoon changes"],
+  ["aar", "AAR SUBMITTED", "When an AAR is published"], ["attendance", "ATTENDANCE LOCKED", "When an op is locked"]];
+const INVITE_RE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/;
+const HOOK_RE = /^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/;
 
 export async function GET(req: Request) {
   const a = await getHubActor(req); const d0 = deny(a); if (d0) return d0;
-  const [bot, sync, chans, roles, cfg, staff, rmap, users] = await Promise.all([
+  const [bot, sync, chans, roles, cfg, staff, rmap, users, site, hooks] = await Promise.all([
     data("bot_status/cortana"), data("bot_status/discord_sync"), list("discord_channels"), list("discord_roles"),
-    data("settings/cortana"), data("settings/discord_role_map"), data("settings/discord_sync"), list("users")]);
+    data("settings/cortana"), data("settings/discord_role_map"), data("settings/discord_sync"), list("users"), data("settings/site"), data("settings/webhooks")]);
   const seen = Date.parse(String(bot.lastHeartbeatISO ?? "")) || 0;
-  const members = (Array.isArray(sync.members) ? sync.members : []) as { id: string; name: string; display: string }[];
-  const inServer = new Map(members.map((m) => [m.id, m]));
   const roleIds = new Set(roles.map((r) => r.id));
   const people = users.filter(counted);
-  const linked = new Set(people.map((u) => String(u.discordId || "")).filter(Boolean));
-  // Suggest a Discord account by matching the callsign / name to a Discord name nobody has linked yet.
-  const suggest = (u: U) => {
-    const want = [u.callsign, u.name, u.displayName].map(norm).filter((x) => x.length > 2);
-    const m = members.find((x) => !linked.has(x.id) && want.some((w) => [x.name, x.display].map(norm).some((n) => n === w || n.includes(w))));
-    return m ? { id: m.id, name: m.name, display: m.display } : null;
-  };
+  // Members Connection (read only): in the Discord server? ever signed in (website or Hub)?
+  const inServer = new Set(((Array.isArray(sync.members) ? sync.members : []) as { id: string }[]).map((m) => m.id));
+  const names = new Map(((Array.isArray(sync.members) ? sync.members : []) as { id: string; name: string }[]).map((m) => [m.id, m.name]));
+  const leftAt = (sync.leftAt ?? {}) as Record<string, string>;
+  const mems = await Member.find({ legacyId: { $in: people.map((u) => u.id) } }, { legacyId: 1, discordUsername: 1 }).lean();
+  const memOf = new Map(mems.map((m) => [String(m.legacyId), m]));
+  const ids = mems.map((m) => m._id);
+  const [webIn, hubIn] = await Promise.all([
+    AuditLog.aggregate<{ _id: unknown; at: Date }>([{ $match: { action: "sign_in", actor: { $in: ids } } }, { $group: { _id: "$actor", at: { $max: "$createdAt" } } }]),
+    HubSession.aggregate<{ _id: unknown; at: Date }>([{ $match: { member: { $in: ids } } }, { $group: { _id: "$member", at: { $max: { $ifNull: ["$lastUsedAt", "$createdAt"] } } } }]),
+  ]);
+  const lastIn = new Map<string, number>();
+  for (const r of [...webIn, ...hubIn]) { const k = String(r._id), t = new Date(r.at).getTime(); if (t > (lastIn.get(k) ?? 0)) lastIn.set(k, t); }
+  const connections = people.map((u) => {
+    const did = String(u.discordId || ""), m = memOf.get(u.id), last = m ? lastIn.get(String(m._id)) : undefined;
+    const status = !did ? "none" : inServer.size && !inServer.has(did) ? "left" : last ? "ok" : "never";
+    return { uid: u.id, name: name(u), platoon: u.platoon ?? "", discordName: names.get(did) ?? (m as { discordUsername?: string } | undefined)?.discordUsername ?? "", status,
+      leftISO: status === "left" ? leftAt[did] ?? "" : "", lastSignInISO: last ? new Date(last).toISOString() : "" };
+  }).sort((x, y) => x.name.localeCompare(y.name));
   const rankMap = (rmap.ranks ?? {}) as Record<string, string>, unitMap = (rmap.units ?? {}) as Record<string, string>, staffMap = (staff.map ?? {}) as Record<string, string[]>;
   const gone = [...Object.entries(rankMap), ...Object.entries(unitMap)].filter(([, id]) => id && !roleIds.has(id)).map(([k]) => k)
     .concat(STAFF.filter((r) => (staffMap[r] ?? []).some((id) => !roleIds.has(id))));
@@ -64,11 +77,9 @@ export async function GET(req: Request) {
     units: PLATOONS.map((p) => ({ key: p, roleId: unitMap[p] ?? "", count: people.filter((u) => u.platoon === p).length })),
     staffCounts: Object.fromEntries(STAFF.map((r) => [r, people.filter((u) => u.role === r).length])),
     goneRoles: gone,
-    links: people.map((u) => {
-      const id = String(u.discordId || ""), m = id ? inServer.get(id) : undefined;
-      return { uid: u.id, name: name(u), rank: u.rank ?? "", discordId: id, discordName: m?.name ?? "", status: !id ? "none" : m ? "ok" : members.length ? "left" : "ok", suggest: id ? null : suggest(u) };
-    }).sort((x, y) => x.name.localeCompare(y.name)),
-    discordMembers: members.filter((m) => !linked.has(m.id)).map((m) => ({ id: m.id, name: m.name, display: m.display })).sort((x, y) => x.display.localeCompare(y.display)),
+    connections,
+    invite: String(site.discord_invite ?? ""),
+    hooks: HOOKS.map(([key, label, desc]) => { const v = String(hooks[key] ?? ""); return { key, label, desc, set: !!v, last4: v ? v.slice(-4) : "" }; }),
   });
 }
 const b = (bot: U) => bot.online !== false && !bot.shutdown;
@@ -136,22 +147,24 @@ export async function POST(req: Request) {
       await hubAudit(who, "ROLE MAP SAVED", `${Object.keys(ranks).length} ranks, ${Object.keys(units).length} units`);
       return hubJson({ ok: true });
     }
-    case "link":
-    case "unlink": {
-      const uid = String(body.uid ?? "");
-      const u = await TerminalDoc.findById(`users/${uid}`, { data: 1 }).lean();
-      if (!u) return hubJson({ error: "Member not found." }, 404);
-      let id = "";
-      if (body.action === "link") {
-        id = String(body.discordId ?? "");
-        const members = ((await data("bot_status/discord_sync")).members ?? []) as { id: string; name: string }[];
-        const m = members.find((x) => x.id === id);
-        if (!m) return hubJson({ error: "That account isn't in the Discord server. Sync first." }, 400);
-        if (await TerminalDoc.exists({ parent: "users", docId: { $ne: uid }, "data.discordId": id })) return hubJson({ error: "That Discord account is already linked to another member." }, 400);
+    case "invite": {
+      const v = String(body.url ?? "").trim();
+      if (v && !INVITE_RE.test(v)) return hubJson({ error: "That doesn't look like a Discord invite link." }, 400);
+      await TerminalDoc.updateOne({ _id: "settings/site" }, { $set: { "data.discord_invite": v, updateTime: now }, $setOnInsert: { parent: "settings", docId: "site", createTime: now } }, { upsert: true });
+      await hubAudit(who, "SETTINGS SAVED", "Discord invite link changed");
+      return hubJson({ ok: true });
+    }
+    case "webhooks": {
+      const set: U = {};
+      for (const [key, label] of HOOKS) {
+        const v = String((body.hooks as U | undefined)?.[key] ?? "").trim();
+        if (!v) continue;
+        if (!HOOK_RE.test(v)) return hubJson({ error: `${label}: not a Discord webhook link.` }, 400);
+        set[`data.${key}`] = v;
       }
-      await TerminalDoc.updateOne({ _id: `users/${uid}` }, { $set: { "data.discordId": id, updateTime: now } });
-      await syncMember(uid, false); // updates the Member + signs out the old Discord account
-      await hubAudit(who, body.action === "link" ? "DISCORD LINKED" : "DISCORD UNLINKED", `${name({ ...(u.data as U) })}${id ? ` → ${id}` : ""}`);
+      if (!Object.keys(set).length) return hubJson({ error: "Nothing to save — paste a new link first." }, 400);
+      await TerminalDoc.updateOne({ _id: "settings/webhooks" }, { $set: { ...set, updateTime: now }, $setOnInsert: { parent: "settings", docId: "webhooks", createTime: now } }, { upsert: true });
+      await hubAudit(who, "WEBHOOKS SAVED", `Replaced: ${Object.keys(set).map((k) => k.slice(5)).join(", ")}`);
       return hubJson({ ok: true });
     }
   }

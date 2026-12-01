@@ -47,7 +47,7 @@ export async function syncGuild(client: Client<true>, by = "Start-up") {
   const guild = client.guilds.cache.get(env.AUTHORISED_GUILD_ID);
   if (!guild) return;
   const [prevCh, prevRoles, prevDoc] = await Promise.all([prevNames("discord_channels"), prevNames("discord_roles"), TerminalDoc.findById(SYNC_DOC, { data: 1 }).lean()]);
-  const prev = (prevDoc?.data ?? {}) as { members?: { id: string; name: string }[]; history?: unknown[] };
+  const prev = (prevDoc?.data ?? {}) as { members?: { id: string; name: string }[]; history?: unknown[]; leftAt?: Record<string, string> };
   const me = guild.members.me;
   const channels = [...guild.channels.cache.values()].map((c) => ({
     id: c.id,
@@ -75,6 +75,11 @@ export async function syncGuild(client: Client<true>, by = "Start-up") {
     for (const [id, name] of before) if (!nowIds.has(id)) changes.push({ kind: "left", what: "member", id, text: name });
     for (const m of members) if (!before.has(m.id)) changes.push({ kind: "joined", what: "member", id: m.id, text: m.name });
   }
+  // When each account left the server (Hub → Discord Connections → Members Connection). Removed again if they rejoin.
+  const leftAt: Record<string, string> = { ...(prev.leftAt ?? {}) };
+  const nowISO = new Date().toISOString();
+  for (const c of changes) if (c.kind === "left") leftAt[c.id] = nowISO;
+  for (const m of members) delete leftAt[m.id];
   await replaceAll("discord_channels", channels);
   await replaceAll("discord_roles", roles);
   const emojis = [...guild.emojis.cache.values()].filter((e) => e.available !== false && e.name)
@@ -85,7 +90,7 @@ export async function syncGuild(client: Client<true>, by = "Start-up") {
   const keep = changes.length ? changes.slice(0, 60) : null; // an empty run keeps the last list of changes on screen
   const history = [{ atISO: at.toISOString(), by, changes: changes.length }, ...(Array.isArray(prev.history) ? prev.history : [])].slice(0, 20);
   await TerminalDoc.updateOne({ _id: SYNC_DOC }, {
-    $set: { parent: "bot_status", docId: "discord_sync", updateTime: at, "data.atISO": at.toISOString(), "data.by": by, "data.counts": counts, "data.members": members, "data.history": history,
+    $set: { parent: "bot_status", docId: "discord_sync", updateTime: at, "data.atISO": at.toISOString(), "data.by": by, "data.counts": counts, "data.members": members, "data.history": history, "data.leftAt": leftAt,
       ...(keep ? { "data.changes": keep, "data.changesAtISO": at.toISOString() } : {}) },
     $setOnInsert: { createTime: at },
   }, { upsert: true });

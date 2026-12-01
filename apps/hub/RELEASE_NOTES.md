@@ -1,7 +1,10 @@
+505th Command Network v0.4.23
+- Discord Connections (Command Centre → Settings): DISCORD invite link + WEBHOOKS tabs, same as website Settings (webhook links never shown in full)
+- New tab MEMBERS CONNECTION: who is connected, in Discord but never signed in, or left the Discord (with date) — read only
+
 505th Command Network v0.4.22
 - New in Command Centre → Settings: Cortana Setup Wizard (5 steps: bot, server, key channels, staff roles, finish)
 - New: Discord Sync — sync now, auto-sync every 15 min, list of what changed (channels, roles, members joined / left), history
-- New: Discord Link — see who is linked, not linked or left the server; link a suggested account, pick one, or unlink
 - New: Discord Role Map — Discord role for each rank, platoon and staff level, with warnings for deleted roles and a preview before saving
 - Attendance events made from a Discord event now get the PST date (an evening op on the 30th no longer counts as the 1st)
 
