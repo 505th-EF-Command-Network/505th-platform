@@ -587,7 +587,8 @@ onReady(() => {
       const c = comm.find((x) => x.id === nf.ce);
       if (c) {
         nf.title = c.title || nf.title;
-        nf.date = String(c.startAtISO || "").slice(0, 10) || nf.date;
+        // 1 Dec: the op's date in UNIT time (PST). slice(0, 10) gave the UTC date, so a 30 Nov evening op (PST) became 1 Dec.
+        nf.date = c.startAtISO ? new Date(c.startAtISO).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }) : nf.date;
         if (TYPE[c.opType]) nf.type = c.opType;
       }
       render();

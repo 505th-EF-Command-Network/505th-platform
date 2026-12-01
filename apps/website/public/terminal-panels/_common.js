@@ -151,6 +151,7 @@ export const BASE_CSS = `
 .v2 .t tr:hover td{background:rgba(0,217,255,.03)}
 .v2 .t .nm{color:#fff;cursor:pointer}.v2 .t .nm:hover{color:var(--a)}
 .v2 .t .s2{display:block;font-size:9px;color:var(--dd);letter-spacing:1px;margin-top:2px}
+.v2 .t td.s2{display:table-cell;vertical-align:middle;margin:0;font-size:11px} /* 1 Dec: a <td class="s2"> must stay a table cell — display:block broke the row lines */
 .v2 .t .grp td{background:rgba(0,217,255,.04)!important;font-family:Rajdhani,sans-serif;font-weight:700;letter-spacing:3px;color:var(--a);font-size:12px}
 .v2 .wrapx{overflow-x:auto}
 .v2 .more{position:relative}

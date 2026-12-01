@@ -239,6 +239,8 @@ declare global {
         lockdownAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; error?: string }>;
         suspensions(): Promise<Record<string, unknown> | { error: string }>;
         suspensionsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
+        discordSetup(): Promise<Record<string, unknown> | { error: string }>;
+        discordSetupAction(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string }>;
         cortanaStatus(): Promise<Record<string, unknown> | { error: string }>;
         cortanaStatusAction(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string }>;
         cmdAccess(): Promise<Record<string, unknown> | { error: string }>;

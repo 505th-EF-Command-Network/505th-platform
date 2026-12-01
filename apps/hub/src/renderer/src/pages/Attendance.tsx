@@ -107,9 +107,9 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
           </div>
           {nf.mode === "discord" && <>
             <label htmlFor="nf_ce" className="mb-1 mt-3 block text-[10px] tracking-[2px] text-dim">PICK EVENT</label>
-            <select id="nf_ce" value={nf.ce} className={`${inp} w-full`} onChange={(x) => { const c = d.discord.find((y) => y.id === x.target.value); setNf({ ...nf, ce: x.target.value, title: c?.title ?? nf.title, date: c ? new Date(c.startAtISO).toLocaleDateString("en-CA", { timeZone: "Europe/London" }) : nf.date, type: c && TYPE[c.type] ? c.type : nf.type }); }}>
+            <select id="nf_ce" value={nf.ce} className={`${inp} w-full`} onChange={(x) => { const c = d.discord.find((y) => y.id === x.target.value); setNf({ ...nf, ce: x.target.value, title: c?.title ?? nf.title, date: c ? new Date(c.startAtISO).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }) : nf.date, /* 1 Dec: unit date = PST */ type: c && TYPE[c.type] ? c.type : nf.type }); }}>
               <option value="">{d.discord.length ? "— pick —" : "No Discord events without an attendance sheet"}</option>
-              {d.discord.map((c) => <option key={c.id} value={c.id}>{c.title} — {new Date(c.startAtISO).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "Europe/London" })} · {c.going} attending</option>)}
+              {d.discord.map((c) => <option key={c.id} value={c.id}>{c.title} — {new Date(c.startAtISO).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "America/Los_Angeles" })} · {c.going} attending</option>)}
             </select>
           </>}
           <div className="mt-3 grid grid-cols-3 gap-2.5">

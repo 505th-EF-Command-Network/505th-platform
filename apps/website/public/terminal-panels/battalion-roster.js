@@ -105,7 +105,9 @@ function render() {
       <td><span style="color:${med ? "#a78bfa" : "#3b4a5a"}">★ ${med}</span></td>
       <td>${canEdit ? `<button class="rowbtn" aria-label="Actions for ${esc(memberName(r))}" data-act="menu" data-id="${esc(r.id)}">⋯</button>` : ""}</td></tr>`;
   };
-  const tbl = (g) => `<div class="wrapx"><table class="t">${head}<tbody>${g.map(row).join("")}</tbody></table></div>`;
+  // Same widths in every table (rank · name · paygrade · squad · [platoon] · att · PT · attendance · ribbons · medals · ⋯)
+  const cols = `<colgroup><col style="width:70px"><col style="width:20%"><col style="width:90px"><col style="width:12%">${group ? "" : '<col style="width:11%">'}<col style="width:120px"><col style="width:80px"><col style="width:110px"><col style="width:80px"><col style="width:80px"><col style="width:44px"></colgroup>`;
+  const tbl = (g) => `<div class="wrapx"><table class="t">${cols}${head}<tbody>${g.map(row).join("")}</tbody></table></div>`;
   let html = "";
   if (group) {
     const plats2 = [...new Set(list.map((r) => r.platoon || ""))].sort((a, b) => platoonOrder(a) - platoonOrder(b));
@@ -476,6 +478,8 @@ const CSS = `
 #${ROOT} .grp2 summary::before{content:"▸";color:var(--a);transition:transform .15s}#${ROOT} .grp2[open] summary::before{transform:rotate(90deg)}#${ROOT} .grp2 summary small{margin-left:auto;font:10.5px 'Share Tech Mono',monospace;letter-spacing:1px;color:var(--d)}
 #${ROOT} .grp2 summary:focus-visible,#${ROOT} .nm:focus-visible,#${ROOT} .pl:focus-visible{outline:2px solid var(--a);outline-offset:2px}
 #${ROOT} .grp2 .wrapx{border-top:0}
+/* 1 Dec: every platoon table uses the same column widths, so the columns line up from group to group */
+#${ROOT} .t{table-layout:fixed;width:100%;min-width:1000px}#${ROOT} .t td,#${ROOT} .t th{overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 #${ROOT} .nm{all:unset;cursor:pointer;color:#fff;font:700 14px Rajdhani,sans-serif;letter-spacing:.5px}#${ROOT} .nm:hover{color:var(--a)}#${ROOT} tr.on td{background:rgba(0,217,255,.07)}
 #${ROOT} .ptb{display:inline-flex;align-items:center;gap:6px}#${ROOT} .pl{all:unset;cursor:pointer;width:20px;height:20px;display:grid;place-items:center;border:1px solid var(--l2);color:var(--a);font-size:12px}#${ROOT} .pl:hover{border-color:var(--a)}#${ROOT} .pl.rd{background:var(--g);border-color:var(--g);color:#000}
 #${ROOT} .card2{position:fixed;right:18px;bottom:18px;z-index:900;width:360px;max-width:calc(100vw - 36px);border:1px solid var(--a);background:#0b0f15;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.6)}

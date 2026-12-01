@@ -38,9 +38,9 @@ const GROUPS: Group[] = [
     { id: "panel-bot", label: "Bot Server", icon: "▣", key: "bot", app: true, sub: "SYSTEM" },
     { id: "panel-lockdown", label: "Discord Lockdown", icon: "⛔", key: "modk", app: true, sub: "MODERATION" }, { id: "panel-cmd-suspend", label: "Suspensions", icon: "⏸", key: "cmd_suspend", app: true, sub: "MODERATION" },
     { id: "panel-auditv2", label: "Audit Log", icon: "☍", key: "audit", app: true, sub: "MODERATION" },
-    { id: "panel-cortana-status", label: "Cortana Status", icon: "◉", key: "set", app: true, sub: "SETTINGS" }, { id: "panel-cmd-cortana", label: "Cortana Setup Wizard", icon: "✦", key: "set", sub: "SETTINGS" },
-    { id: "panel-discord-sync", label: "Discord Sync", icon: "⟳", key: "set", sub: "SETTINGS" }, { id: "panel-cmd-settings", label: "Discord Link", icon: "🔗", key: "set", sub: "SETTINGS" },
-    { id: "panel-cmd-rolesync", label: "Discord Role Map", icon: "⇄", key: "set", sub: "SETTINGS" }] },
+    { id: "panel-cortana-status", label: "Cortana Status", icon: "◉", key: "set", app: true, sub: "SETTINGS" }, { id: "panel-cmd-cortana", label: "Cortana Setup Wizard", icon: "✦", key: "set", app: true, sub: "SETTINGS" },
+    { id: "panel-discord-sync", label: "Discord Sync", icon: "⟳", key: "set", app: true, sub: "SETTINGS" }, { id: "panel-cmd-settings", label: "Discord Link", icon: "🔗", key: "set", app: true, sub: "SETTINGS" },
+    { id: "panel-cmd-rolesync", label: "Discord Role Map", icon: "⇄", key: "set", app: true, sub: "SETTINGS" }] },
 ];
 const ALL_LINKS = GROUPS.flatMap((g) => g.links);
 export const PAGES: Record<string, string> = {

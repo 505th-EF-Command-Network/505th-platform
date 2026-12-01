@@ -38,7 +38,7 @@ import { startDiscordAudit } from "./audit-discord.ts";
 import { startAuditCleanup } from "./audit-cleanup.ts";
 import { onJoin, onLeave, onMessageDelete, onMessageEdit } from "./logs.ts";
 import { handleCommandButton, handleCommandModal } from "./commands/staff.ts";
-import { scheduleSync, syncGuild } from "./sync.ts";
+import { scheduleSync, startAutoSync, syncGuild } from "./sync.ts";
 import { commandMap, registerCommands } from "./commands/index.ts";
 import { allowed } from "./access.ts";
 import { handleEventButton, onDiscordEventCreate, onDiscordEventDelete, onDiscordEventUpdate, startEvents } from "./events.ts";
@@ -76,8 +76,9 @@ client.once(Events.ClientReady, async (ready) => {
   registerJob("net.check", async () => { await checkNow(ready); return { ok: true }; });
   void startStaffPresence(ready);
   await syncGuild(ready).catch((e) => log.error("First sync failed", e));
+  startAutoSync(ready);
   await registerCommands().catch((e) => log.error("Command registration failed", e));
-  registerJob("sync.now", async (_j, c) => (await syncGuild(c), { at: new Date().toISOString() })); // Cortana Setup "RE-SYNC"
+  registerJob("sync.now", async (j, c) => (await syncGuild(c, String(j.data.payload?.byName || "Staff").slice(0, 60)), { at: new Date().toISOString() })); // Cortana Setup "RE-SYNC"
   startMessages();
   startQuickUpload();
   startInfoPosts(ready);

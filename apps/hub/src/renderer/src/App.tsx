@@ -30,6 +30,7 @@ import { UnitStatus } from "./pages/UnitStatus";
 import { BotServer } from "./pages/BotServer";
 import { HighCommand } from "./pages/HighCommand";
 import { CortanaStatus } from "./pages/CortanaStatus";
+import { DiscordLink, DiscordSync, RoleMap, SetupWizard } from "./pages/DiscordSetup";
 import { Suspensions } from "./pages/Suspensions";
 import { Lockdown } from "./pages/Lockdown";
 import { InfoPosts } from "./pages/InfoPosts";
@@ -246,6 +247,10 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-bot" ? <BotServer />
           : pg === "panel-cmd-staff" ? <HighCommand />
           : pg === "panel-cortana-status" ? <CortanaStatus />
+          : pg === "panel-cmd-cortana" ? <SetupWizard />
+          : pg === "panel-discord-sync" ? <DiscordSync />
+          : pg === "panel-cmd-settings" ? <DiscordLink />
+          : pg === "panel-cmd-rolesync" ? <RoleMap />
           : pg === "panel-cmd-suspend" ? <Suspensions />
           : pg === "panel-lockdown" ? <Lockdown />
           : pg === "panel-cmd-status" ? <UnitStatus />

@@ -92,6 +92,8 @@ contextBridge.exposeInMainWorld("cn", {
     lockdownAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:lockdown-action", body),
     suspensions: () => ipcRenderer.invoke("hub:suspensions"),
     suspensionsAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:suspensions-action", body),
+    discordSetup: () => ipcRenderer.invoke("hub:discord-setup"),
+    discordSetupAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:discord-setup-action", body),
     cortanaStatus: () => ipcRenderer.invoke("hub:cortana-status"),
     cortanaStatusAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:cortana-status-action", body),
     cmdAccess: () => ipcRenderer.invoke("hub:cmd-access"),

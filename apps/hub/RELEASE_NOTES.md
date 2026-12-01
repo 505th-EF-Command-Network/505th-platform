@@ -1,3 +1,10 @@
+505th Command Network v0.4.22
+- New in Command Centre → Settings: Cortana Setup Wizard (5 steps: bot, server, key channels, staff roles, finish)
+- New: Discord Sync — sync now, auto-sync every 15 min, list of what changed (channels, roles, members joined / left), history
+- New: Discord Link — see who is linked, not linked or left the server; link a suggested account, pick one, or unlink
+- New: Discord Role Map — Discord role for each rank, platoon and staff level, with warnings for deleted roles and a preview before saving
+- Attendance events made from a Discord event now get the PST date (an evening op on the 30th no longer counts as the 1st)
+
 505th Command Network v0.4.21
 - Monthly attendance reset now happens at 00:00 Pacific time (PST) on the 1st, not UK midnight
 - Attendance Tracker: right-click a member for Present / Excused… / Absent / Open personnel file (works for people who didn't sign up); Ctrl+click to mark several at once

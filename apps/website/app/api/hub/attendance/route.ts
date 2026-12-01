@@ -80,7 +80,7 @@ export async function GET(req: Request) {
   }).sort((x, y) => y.date.localeCompare(x.date));
   const avail = cs.filter((c) => c.status !== "cancelled" && !evs.some((e) => e.id === c.attendanceEventId) && Date.parse(c.startAtISO) > now - 7 * 864e5)
     .sort((x, y) => String(x.startAtISO).localeCompare(String(y.startAtISO)))
-    .map((c) => ({ id: c.id, title: c.title || "Untitled", startAtISO: c.startAtISO || "", date: String(c.date || String(c.startAtISO || "").slice(0, 10)), type: c.attType || c.opType || "main_op", going: goingUids(c).length }));
+    .map((c) => ({ id: c.id, title: c.title || "Untitled", startAtISO: c.startAtISO || "", date: c.startAtISO ? new Date(c.startAtISO).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }) : String(c.date || ""), /* 1 Dec: unit date = PST */ type: c.attType || c.opType || "main_op", going: goingUids(c).length }));
   return hubJson({ events: list, roll, online, discord: avail, canEdit: true, canLock: can(a.role, a.access, "lock") });
 }
 
