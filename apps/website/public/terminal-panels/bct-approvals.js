@@ -125,33 +125,30 @@ async function approve(u, f) {
   const nowIso = new Date().toISOString();
   const note = f.note ? `BCT passed — ${f.note}` : "BCT passed";
   const promo = [...(u.promotionHistory || []), { date: f.date, fromRank: u.rank || "—", toRank: PFC, note, addedBy: by, addedAt: nowIso, auto: true }];
-  const plt = [...(u.platoonHistory || []), { date: f.date, from: u.platoon || "—", to: f.platoon, note: "BCT passed", addedBy: by, addedAt: nowIso, auto: true }];
+  // 5 Dec: approval gives PFC ONLY — no platoon (staff assign it later).
   await updateDoc(doc(db, "users", u.id), {
     status: "active",
     role: "marine",
     rank: PFC,
-    platoon: f.platoon,
-    joinedPlatoon: f.date,
     graduation: f.date,
     bctInstructor: f.instructor,
     recruitSource: f.source || u.recruitSource || "",
     approvedAt: nowIso,
     approvedBy: by,
     promotionHistory: promo,
-    platoonHistory: plt,
     updatedAt: nowIso,
   });
   const pfcName = memberName({ ...u, rank: PFC });
   try {
     await addDoc(collection(db, "notifications", u.id, "items"), {
-      type: "promotion", read: false, title: "Welcome to the 505th!", body: `BCT passed — you are now ${pfcName}, ${f.platoon}.`, createdAt: serverTimestamp(),
+      type: "promotion", read: false, title: "Welcome to the 505th!", body: `BCT passed — you are now ${pfcName}.`, createdAt: serverTimestamp(),
     });
   } catch (_) {}
-  await audit("BCT APPROVED", `${fullName(u)} passed BCT (instructor: ${f.instructor}) → ${PFC}, ${f.platoon}${f.source ? " — Source: " + f.source : ""}`);
+  await audit("BCT APPROVED", `${fullName(u)} passed BCT (instructor: ${f.instructor}) → ${PFC}${f.source ? " — Source: " + f.source : ""}`);
   if (f.post)
     await webhook("approved", {
       title: "🎖 New Marine — BCT Passed",
-      description: `**${pfcName}** passed Basic Combat Training and joins **${f.platoon}**.`,
+      description: `**${pfcName}** passed Basic Combat Training and joins the 505th.`,
       color: 0x22e07a,
       fields: [
         { name: "BCT Instructor", value: f.instructor, inline: true },
@@ -348,7 +345,6 @@ function openApprove(u) {
       <div class="cert"><div class="seal">BCT</div><div><b>BCT PASSED</b><span>Confirms they passed Basic Combat Training. They join as PFC.</span></div></div>
       <div class="form">
         <div class="f"><label class="l" for="bA-date">GRADUATION DATE</label><input id="bA-date" type="date" value="${esc(u.bctDate || today())}" max="${today()}"></div>
-        <div class="f"><label class="l" for="bA-pl">ASSIGN TO PLATOON</label><select id="bA-pl">${opts(PLATOONS, "1st Platoon")}</select></div>
         <div class="f"><label class="l" for="bA-ins">BCT INSTRUCTOR <small>(WHO PASSED THEM)</small></label><select id="bA-ins"><option value="">— SELECT —</option>${opts(ins, insVal)}</select></div>
         <div class="f"><label class="l" for="bA-src">RECRUITMENT SOURCE</label><select id="bA-src"><option value="">— NOT SET —</option>${opts(SOURCES, u.recruitSource)}</select></div>
         <div class="f full"><label class="l" for="bA-note">INSTRUCTOR NOTE <small>(OPTIONAL — SAVED TO SERVICE RECORD)</small></label><input id="bA-note" maxlength="200" placeholder="e.g. Strong on comms, needs work on CQB"></div>
@@ -359,13 +355,13 @@ function openApprove(u) {
     <div class="mf"><span class="hint">STARTS THEIR SERVICE RECORD WITH “BCT PASSED → PFC”</span><div style="display:flex;gap:8px"><button class="btn" data-close style="color:#c6d0da;border-color:#5b6b7c">CANCEL</button><button class="btn" id="bA-go" style="color:#000;background:#f59e0b;border-color:#f59e0b">✓ APPROVE AS PFC</button></div></div>`);
   const $ = (id) => ov.querySelector("#" + id);
   const upd = () => {
-    const rows = [["STATUS", "Signed up", "Active"], ["RANK", u.rank || "—", PFC], ["ROLE", u.role === "enlistee" ? "—" : u.role || "—", "Marine"], ["PLATOON", u.platoon || "—", $("bA-pl").value], ["GRADUATION", u.graduation || "—", $("bA-date").value || "—"], ["DISPLAY NAME", "—", memberName({ ...u, rank: PFC })]];
+    const rows = [["STATUS", "Signed up", "Active"], ["RANK", u.rank || "—", PFC], ["ROLE", u.role === "enlistee" ? "—" : u.role || "—", "Marine"], ["GRADUATION", u.graduation || "—", $("bA-date").value || "—"], ["DISPLAY NAME", "—", memberName({ ...u, rank: PFC })]];
     $("bA-chg").innerHTML = rows.map(([k, o, n]) => `<div><dt>${k}</dt><span class="old">${esc(o)}</span><span style="color:#7d8a99">→</span><span class="new">${esc(n)}</span></div>`).join("");
   };
-  ["bA-pl", "bA-date"].forEach((id) => $(id).addEventListener("input", upd));
+  ["bA-date"].forEach((id) => $(id).addEventListener("input", upd));
   upd();
   $("bA-go").addEventListener("click", async () => {
-    const f = { date: $("bA-date").value, platoon: $("bA-pl").value, instructor: $("bA-ins").value, source: $("bA-src").value, note: $("bA-note").value.trim(), post: $("bA-post").checked };
+    const f = { date: $("bA-date").value, instructor: $("bA-ins").value, source: $("bA-src").value, note: $("bA-note").value.trim(), post: $("bA-post").checked };
     if (!f.date || !f.instructor) return notify("SET A GRADUATION DATE AND PICK THE BCT INSTRUCTOR", 1);
     $("bA-go").disabled = true;
     try {

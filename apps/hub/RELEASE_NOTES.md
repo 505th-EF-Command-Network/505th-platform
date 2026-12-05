@@ -1,3 +1,6 @@
+505th Command Network v0.4.24
+- BCT approval now gives PFC only — no platoon is set (staff assign the platoon later in the personnel file)
+
 505th Command Network v0.4.23
 - Discord Connections (Command Centre → Settings): DISCORD invite link + WEBHOOKS tabs, same as website Settings (webhook links never shown in full)
 - New tab MEMBERS CONNECTION: who is connected, in Discord but never signed in, or left the Discord (with date) — read only

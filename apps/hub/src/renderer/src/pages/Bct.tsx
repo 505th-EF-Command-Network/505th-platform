@@ -95,10 +95,10 @@ const L = ({ id, t, s }: { id: string; t: string; s?: string }) => <label htmlFo
 
 function Approve(p: { d: BctData; u: BctPerson; onClose: () => void; go: (f: Record<string, unknown>) => Promise<void> }) {
   const { u, d } = p;
-  const [f, setF] = useState({ date: u.bctDate || today(), platoon: "1st Platoon", instructor: d.instructors.includes(u.bctInstructor) ? u.bctInstructor : "", source: d.sources.includes(u.recruitSource) ? u.recruitSource : "", note: "", post: true });
+  const [f, setF] = useState({ date: u.bctDate || today(), instructor: d.instructors.includes(u.bctInstructor) ? u.bctInstructor : "", source: d.sources.includes(u.recruitSource) ? u.recruitSource : "", note: "", post: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const rows: [string, string, string][] = [["STATUS", "Signed up", "Active"], ["RANK", u.rank || "—", PFC], ["ROLE", u.role === "enlistee" ? "—" : u.role || "—", "Marine"], ["PLATOON", u.platoon || "—", f.platoon], ["GRADUATION", u.graduation || "—", f.date || "—"], ["DISPLAY NAME", "—", u.pfcName]];
+  const rows: [string, string, string][] = [["STATUS", "Signed up", "Active"], ["RANK", u.rank || "—", PFC], ["ROLE", u.role === "enlistee" ? "—" : u.role || "—", "Marine"], ["GRADUATION", u.graduation || "—", f.date || "—"], ["DISPLAY NAME", "—", u.pfcName]];
   return (
     <Modal title="APPROVE — BCT CERTIFICATE" color="#f59e0b" sub={`${u.fullName.toUpperCase()}${u.discordUsername ? " · @" + u.discordUsername : ""}`} onClose={p.onClose}
       foot={<><span className="text-[9.5px] tracking-[1.5px] text-dim">STARTS THEIR SERVICE RECORD WITH "BCT PASSED → PFC"</span><div className="flex gap-2">
@@ -110,7 +110,6 @@ function Approve(p: { d: BctData; u: BctPerson; onClose: () => void; go: (f: Rec
         <div><b className="block font-head text-[14px] tracking-[3px] text-amber">BCT PASSED</b><span className="text-[10px] tracking-[1px] text-dim">Confirms they passed Basic Combat Training. They join as PFC.</span></div></div>
       <div className="mt-3.5 grid grid-cols-2 gap-x-3.5 gap-y-3">
         <div><L id="bA-date" t="GRADUATION DATE" /><input id="bA-date" type="date" value={f.date} max={today()} onChange={(x) => setF({ ...f, date: x.target.value })} className={inp} /></div>
-        <div><L id="bA-pl" t="ASSIGN TO PLATOON" /><select id="bA-pl" value={f.platoon} onChange={(x) => setF({ ...f, platoon: x.target.value })} className={inp}>{d.platoons.map((x) => <option key={x}>{x}</option>)}</select></div>
         <div><L id="bA-ins" t="BCT INSTRUCTOR" s="(WHO PASSED THEM)" /><select id="bA-ins" value={f.instructor} onChange={(x) => setF({ ...f, instructor: x.target.value })} className={inp}><option value="">— SELECT —</option>{d.instructors.map((x) => <option key={x}>{x}</option>)}</select></div>
         <div><L id="bA-src" t="RECRUITMENT SOURCE" /><select id="bA-src" value={f.source} onChange={(x) => setF({ ...f, source: x.target.value })} className={inp}><option value="">— NOT SET —</option>{d.sources.map((x) => <option key={x}>{x}</option>)}</select></div>
         <div className="col-span-2"><L id="bA-note" t="INSTRUCTOR NOTE" s="(OPTIONAL — SAVED TO SERVICE RECORD)" /><input id="bA-note" maxLength={200} value={f.note} onChange={(x) => setF({ ...f, note: x.target.value })} placeholder="e.g. Strong on comms, needs work on CQB" className={inp} /></div>

@@ -72,21 +72,20 @@ export async function POST(req: Request) {
 
   if (b.action === "approve") {
     if (u.status !== "pending") return hubJson({ error: "They are not waiting for approval any more." }, 409);
-    const date = String(b.date ?? ""), platoon = String(b.platoon ?? ""), instructor = String(b.instructor ?? "").slice(0, 80), source = String(b.source ?? ""), note = String(b.note ?? "").trim().slice(0, 200);
+    const date = String(b.date ?? ""), instructor = String(b.instructor ?? "").slice(0, 80), source = String(b.source ?? ""), note = String(b.note ?? "").trim().slice(0, 200);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !instructor) return hubJson({ error: "Set a graduation date and pick the BCT instructor." }, 400);
     if (date > nowISO.slice(0, 10)) return hubJson({ error: "Graduation date can't be in the future." }, 400);
-    if (!PLATOONS.includes(platoon)) return hubJson({ error: "Pick a platoon." }, 400);
+    // 5 Dec: approval gives PFC ONLY — no platoon (staff assign the platoon later). A default platoon gave new marines platoon roles in Discord.
     if (source && !SOURCES.includes(source)) return hubJson({ error: "Pick a recruitment source." }, 400);
     const promo = [...(u.promotionHistory || []), { date, fromRank: u.rank || "—", toRank: PFC, note: note ? `BCT passed — ${note}` : "BCT passed", addedBy: by, addedAt: nowISO, auto: true }];
-    const plt = [...(u.platoonHistory || []), { date, from: u.platoon || "—", to: platoon, note: "BCT passed", addedBy: by, addedAt: nowISO, auto: true }];
-    await set({ status: "active", role: "marine", rank: PFC, platoon, joinedPlatoon: date, graduation: date, bctInstructor: instructor, recruitSource: source || u.recruitSource || "",
-      approvedAt: nowISO, approvedBy: by, promotionHistory: promo, platoonHistory: plt });
+    await set({ status: "active", role: "marine", rank: PFC, graduation: date, bctInstructor: instructor, recruitSource: source || u.recruitSource || "",
+      approvedAt: nowISO, approvedBy: by, promotionHistory: promo });
     const pfcName = memberName({ ...u, rank: PFC });
     const nid = autoId();
     await TerminalDoc.create({ _id: `notifications/${uid}/items/${nid}`, parent: `notifications/${uid}/items`, docId: nid, createTime: now, updateTime: now,
-      data: { type: "promotion", read: false, title: "Welcome to the 505th!", body: `BCT passed — you are now ${pfcName}, ${platoon}.`, createdAt: now } }).catch(() => {});
-    await hubAudit(who, "BCT APPROVED", `${fullName(u)} passed BCT (instructor: ${instructor}) → ${PFC}, ${platoon}${source ? " — Source: " + source : ""} — via app`);
-    if (b.post !== false) await webhook("approved", { title: "🎖 New Marine — BCT Passed", description: `**${pfcName}** passed Basic Combat Training and joins **${platoon}**.`, color: 0x22e07a,
+      data: { type: "promotion", read: false, title: "Welcome to the 505th!", body: `BCT passed — you are now ${pfcName}.`, createdAt: now } }).catch(() => {});
+    await hubAudit(who, "BCT APPROVED", `${fullName(u)} passed BCT (instructor: ${instructor}) → ${PFC}${source ? " — Source: " + source : ""} — via app`);
+    if (b.post !== false) await webhook("approved", { title: "🎖 New Marine — BCT Passed", description: `**${pfcName}** passed Basic Combat Training and joins the 505th.`, color: 0x22e07a,
       fields: [{ name: "BCT Instructor", value: instructor, inline: true }, { name: "Approved by", value: by, inline: true }] });
     return hubJson({ ok: true, msg: "Approved — " + pfcName });
   }
