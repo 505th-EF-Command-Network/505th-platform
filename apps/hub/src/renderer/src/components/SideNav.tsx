@@ -25,7 +25,7 @@ const GROUPS: Group[] = [
     { id: "panel-tickets", label: "Tickets", icon: "🎫", key: "tk", app: true, count: "tickets" }, { id: "panel-mod", label: "Moderation", icon: "⛨", key: "modw", app: true },
     { id: "panel-aar", label: "After Action Reports", icon: "✦", key: "aar", app: true }] },
   { id: "discord", label: "CORTANA COMMAND", icon: "◈", links: [
-    { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }] },
+    { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }, { id: "panel-modlist", label: "Modlist", icon: "📦", key: "set", app: true }] },
   { id: "workspace", label: "WORKSPACE", icon: "▦", links: [
     { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
     { id: "panel-media", label: "Gallery & Videos", icon: "▧", key: "media", app: true }] },

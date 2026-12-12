@@ -216,6 +216,7 @@ export function writeNeeds(top: string, docId: string, fields: Set<string>, valu
     case "unit_config": return ["set", "cmd_status"];
     case "fragos": return ["set", "cmd_sitrep"];
     case "comms_media": return ["web"];
+    case "modlist_history": return ["set"];
     case "settings":
       if (docId === "unit_cards") return ["oob"];
       if (docId === "page_content") return ["web"];
@@ -243,6 +244,7 @@ export function readNeeds(top: string): string | null {
     case "mod_purges": return "modw";
     case "net_incidents": return "net";
     case "sync_log": return "pers";
+    case "modlist_history": return "set"; // 12 Dec: Modlist history (Cortana writes it)
     default: return null;
   }
 }

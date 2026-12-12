@@ -15,7 +15,7 @@ import { LOGO, auditLog, cortanaSettings } from "./util.ts";
 
 export type Mod = { name: string; id: string };
 const ModZ = z.object({ name: z.string().trim().min(1).max(200), id: z.string().regex(/^\d{1,20}$/) });
-const Payload = z.object({ mods: z.array(ModZ).min(1).max(500), note: z.string().max(1500).default(""), presetName: z.string().max(100).default("505th Modlist") });
+const Payload = z.object({ mods: z.array(ModZ).min(1).max(500), note: z.string().max(1500).default(""), presetName: z.string().max(100).default("505th Modlist"), ping: z.boolean().default(false) });
 
 const decode = (s: string) => s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, " ").trim();
 /** Read an Arma 3 Launcher preset export. Returns [] if it isn't one. */
@@ -87,7 +87,7 @@ export async function postModlist(client: Client<true>, input: { mods: Mod[]; no
     }
     ch = c as SendableChannels;
   }
-  const date = new Date().toLocaleDateString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric" });
+  const date = new Date().toLocaleDateString("en-GB", { timeZone: "America/Los_Angeles", day: "numeric", month: "long", year: "numeric" });
   const head = new EmbedBuilder().setColor(0x22e07a).setTitle(`📦 ${p.presetName} · ${p.mods.length} mods`).setThumbnail(LOGO)
     .setDescription(`${p.note ? p.note + "\n\n" : ""}Updated **${date}**. Download the preset below, then in the **Arma 3 Launcher → Mods → Preset → Import**.`.slice(0, 4000))
     .setFooter({ text: `505th Expeditionary Force · ${byName}`, iconURL: LOGO });
@@ -96,7 +96,9 @@ export async function postModlist(client: Client<true>, input: { mods: Mod[]; no
   const listEmbeds = chunks.map((c, n) => new EmbedBuilder().setColor(0x194a77).setTitle(n === 0 ? "📋 Full mod list" : null).setDescription(c));
   const file = new AttachmentBuilder(Buffer.from(buildPreset(p.presetName, p.mods), "utf8"), { name: `${p.presetName.replace(/[^\w-]+/g, "_").slice(0, 60) || "505th_Modlist"}.html` });
   // Discord: max 10 embeds / 6000 characters per message → head + file first, then the list in batches.
-  const first = await ch.send({ embeds: [head], files: [file], allowedMentions: { parse: [] } });
+  // 12 Dec: optional ping of the Aux Mod role (Cortana Setup → Aux Mod Updates → ping role).
+  const pingRole = p.ping ? String((await cortanaSettings()).aux?.pingRoleId || "") : "";
+  const first = await ch.send({ ...(pingRole ? { content: `<@&${pingRole}>` } : {}), embeds: [head], files: [file], allowedMentions: pingRole ? { roles: [pingRole] } : { parse: [] } });
   for (let i = 0; i < listEmbeds.length; ) {
     let size = 0, batch: EmbedBuilder[] = [];
     while (i < listEmbeds.length && batch.length < 10 && size + (listEmbeds[i].data.description?.length ?? 0) < 5800) { size += listEmbeds[i].data.description?.length ?? 0; batch.push(listEmbeds[i++]); }
@@ -104,6 +106,11 @@ export async function postModlist(client: Client<true>, input: { mods: Mod[]; no
   }
   const now = new Date();
   await TerminalDoc.updateOne({ _id: "bot_state/modlist" }, { $set: { parent: "bot_state", docId: "modlist", updateTime: now, data: { mods: p.mods, presetName: p.presetName, note: p.note, updatedAtISO: now.toISOString(), byName, jumpUrl: first.url, added: added.length, removed: removed.length } }, $setOnInsert: { createTime: now } }, { upsert: true });
+  // History (12 Dec): every post kept in modlist_history so the website / Hub can list and re-download it.
+  const hid = now.toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+  await TerminalDoc.updateOne({ _id: `modlist_history/${hid}` }, { $set: { parent: "modlist_history", docId: hid, updateTime: now, data: {
+    mods: p.mods, presetName: p.presetName, note: p.note, atISO: now.toISOString(), byName, jumpUrl: first.url, count: p.mods.length, added: added.length, removed: removed.length, first: !prev } },
+    $setOnInsert: { createTime: now } }, { upsert: true }).catch((e) => log.warn(`Modlist history not saved: ${(e as Error).message}`));
   await auditLog("MODLIST POSTED", `${p.mods.length} mods · +${added.length} / −${removed.length}`, byName);
   log.info(`Modlist posted (${p.mods.length} mods) by ${byName}.`);
   return { jumpUrl: first.url, added: added.length, removed: removed.length, first: !prev };

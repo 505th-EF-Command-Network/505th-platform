@@ -30,6 +30,7 @@ import { UnitStatus } from "./pages/UnitStatus";
 import { BotServer } from "./pages/BotServer";
 import { HighCommand } from "./pages/HighCommand";
 import { CortanaStatus } from "./pages/CortanaStatus";
+import { Modlist } from "./pages/Modlist";
 import { DiscordConnections, DiscordSync, RoleMap, SetupWizard } from "./pages/DiscordSetup";
 import { Suspensions } from "./pages/Suspensions";
 import { Lockdown } from "./pages/Lockdown";
@@ -256,6 +257,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-cmd-status" ? <UnitStatus />
           : pg === "panel-quick" ? <Transmission access={data.me.access} start="pic" />
           : pg === "panel-info" ? <InfoPosts />
+          : pg === "panel-modlist" ? <Modlist />
           : pg === "panel-mod" ? <Moderation />
           : pg === "panel-network" ? <Network />
           : pg === "panel-notes" ? <Notes />

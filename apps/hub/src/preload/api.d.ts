@@ -239,6 +239,10 @@ declare global {
         lockdownAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; error?: string }>;
         suspensions(): Promise<Record<string, unknown> | { error: string }>;
         suspensionsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
+        modlist(): Promise<Record<string, unknown> | { error: string }>;
+        modlistAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; error?: string; result?: Record<string, unknown> | null }>;
+        modlistHistory(id: string): Promise<{ mods?: { name: string; id: string }[]; presetName?: string; error?: string }>;
+        modlistLatest(): Promise<{ name?: string; html?: string; atISO?: string; error?: string } | null>;
         discordSetup(): Promise<Record<string, unknown> | { error: string }>;
         discordSetupAction(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string }>;
         cortanaStatus(): Promise<Record<string, unknown> | { error: string }>;

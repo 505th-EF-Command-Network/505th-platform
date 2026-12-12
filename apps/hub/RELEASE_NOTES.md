@@ -1,3 +1,7 @@
+505th Command Network v0.4.25
+- New: 📦 Modlist (Cortana Command, Developer / Command) — import the Arma 3 Launcher preset, see added / removed mods, Discord preview, optional @Aux Mod Updates ping, post
+- Modlist: "Use last exported preset" finds the newest preset in Downloads / Documents / Desktop; Current List with search + download; History of past posts with re-download
+
 505th Command Network v0.4.24
 - BCT approval now gives PFC only — no platoon is set (staff assign the platoon later in the personnel file)
 

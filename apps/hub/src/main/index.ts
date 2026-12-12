@@ -5,9 +5,9 @@
  * Step H1: sign-in + 505th Net. Dashboard, messages, alerts, tray and installer come next.
  */
 import { app, BrowserWindow, ipcMain, powerMonitor, session, shell, type IpcMainInvokeEvent } from "electron";
-import { statSync, statfsSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, statfsSync } from "node:fs";
 import { join } from "node:path";
-import { release } from "node:os";
+import { homedir, release } from "node:os";
 import { PROTOCOL, createAuth, type AuthState } from "./auth";
 import { createNotifier, type NotifyOpts, type Toast } from "./notify";
 import { createUpdater } from "./updater";
@@ -192,13 +192,34 @@ ipcMain.handle("hub:rsvp", (e, eventId: unknown, key: unknown) => {
   if (!fromMain(e) || typeof eventId !== "string" || typeof key !== "string") return { error: "Not allowed." };
   return call("/api/hub/rsvp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, key }) });
 });
-for (const [ch, path] of [["history", "/api/hub/history"], ["discord-setup", "/api/hub/discord-setup"], ["media", "/api/hub/media"], ["oob", "/api/hub/oob"], ["recruit", "/api/hub/recruit"], ["tickets", "/api/hub/tickets"], ["send", "/api/hub/send"], ["projects", "/api/hub/projects"], ["devices", "/api/hub/devices"], ["hub-access", "/api/hub/hub-access"], ["policy", "/api/hub/policy"], ["notes", "/api/hub/notes"], ["feedback", "/api/hub/feedback"], ["officers", "/api/hub/access"], ["roles", "/api/hub/role-access"], ["website", "/api/hub/website"], ["unit-status", "/api/hub/unit-status"], ["bot", "/api/hub/bot"], ["cmd-access", "/api/hub/cmd-access"], ["cortana-status", "/api/hub/cortana-status"], ["suspensions", "/api/hub/suspensions"], ["lockdown", "/api/hub/lockdown"]] as const) {
+for (const [ch, path] of [["history", "/api/hub/history"], ["discord-setup", "/api/hub/discord-setup"], ["modlist", "/api/hub/modlist"], ["media", "/api/hub/media"], ["oob", "/api/hub/oob"], ["recruit", "/api/hub/recruit"], ["tickets", "/api/hub/tickets"], ["send", "/api/hub/send"], ["projects", "/api/hub/projects"], ["devices", "/api/hub/devices"], ["hub-access", "/api/hub/hub-access"], ["policy", "/api/hub/policy"], ["notes", "/api/hub/notes"], ["feedback", "/api/hub/feedback"], ["officers", "/api/hub/access"], ["roles", "/api/hub/role-access"], ["website", "/api/hub/website"], ["unit-status", "/api/hub/unit-status"], ["bot", "/api/hub/bot"], ["cmd-access", "/api/hub/cmd-access"], ["cortana-status", "/api/hub/cortana-status"], ["suspensions", "/api/hub/suspensions"], ["lockdown", "/api/hub/lockdown"]] as const) {
   ipcMain.handle(`hub:${ch}`, (e) => (fromMain(e) ? call(path) : null));
   ipcMain.handle(`hub:${ch}-action`, (e, body: unknown) => {
     if (!fromMain(e) || !body || typeof body !== "object") return { error: "Not allowed." };
     return call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   });
 }
+// MODLIST (12 Dec): one old post's mods (download preset) + "use last exported preset" (newest Arma 3 Launcher export in Downloads / Documents / Desktop).
+ipcMain.handle("hub:modlist-history", (e, id: unknown) => (fromMain(e) && typeof id === "string" && /^\d{8,14}$/.test(id) ? call(`/api/hub/modlist?history=${id}`) : { error: "Invalid id." }));
+ipcMain.handle("hub:modlist-latest", (e) => {
+  if (!fromMain(e)) return null;
+  let best: { path: string; name: string; at: number } | null = null;
+  for (const dir of ["Downloads", "Documents", "Desktop"].map((d) => join(homedir(), d))) {
+    let names: string[] = [];
+    try { names = readdirSync(dir); } catch { continue; }
+    for (const n of names) {
+      if (!/\.html?$/i.test(n)) continue;
+      try {
+        const p = join(dir, n), st = statSync(p);
+        if (!st.isFile() || st.size > 2_000_000 || Date.now() - st.mtimeMs > 90 * 864e5 || (best && st.mtimeMs <= best.at)) continue;
+        if (!/name="arma:Type"\s+content="preset"/i.test(readFileSync(p, "utf8").slice(0, 4000))) continue;
+        best = { path: p, name: n, at: st.mtimeMs };
+      } catch { /* unreadable — skip */ }
+    }
+  }
+  if (!best) return { error: "No Arma 3 Launcher preset found in Downloads, Documents or Desktop (last 90 days)." };
+  return { name: best.name, html: readFileSync(best.path, "utf8"), atISO: new Date(best.at).toISOString() };
+});
 // CORTANA COMMAND (Quick Post · Info Posts · Moderation): GET ?part= · POST { part, action, … }.
 ipcMain.handle("hub:cc", (e, part: unknown) => (fromMain(e) && ["quick", "info", "mod"].includes(String(part)) ? call(`/api/hub/cc?part=${part}`) : null));
 ipcMain.handle("hub:cc-action", (e, body: unknown) => {
