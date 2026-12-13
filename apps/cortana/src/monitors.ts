@@ -26,7 +26,6 @@ type U = Record<string, any>;
 type Mon = { id: string; name: string; group: string; type: string; target: string; paused?: boolean; muted?: boolean; third?: boolean; builtin?: boolean; order: number; slowMs?: number };
 type Res = { ms: number | null; info?: string; error?: string };
 const ukDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" });
-const minuteOfDay = (d = new Date()) => { const [h, m] = d.toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number); return h! * 60 + m!; };
 const site = () => (env.SITE_URL || "https://www.505expeditionaryforce.com").replace(/\/$/, "");
 const autoId = () => Array.from(randomBytes(20), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b % 62]).join("");
 
@@ -167,7 +166,7 @@ let lastCert = 0, certISO: string | null = null;
 async function run(client: Client<true>) {
   const mons = (await TerminalDoc.find({ parent: "net_monitors" }, { docId: 1, data: 1 }).lean()).map((d) => ({ id: String(d.docId), ...((d.data ?? {}) as U) }) as Mon)
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-  const now = new Date(), nowISO = now.toISOString(), day = ukDay(now), min = minuteOfDay(now), epochMin = Math.floor(now.getTime() / 60000);
+  const now = new Date(), nowISO = now.toISOString(), epochMin = Math.floor(now.getTime() / 60000);
   if (Date.now() - lastCert > 3600_000) { lastCert = Date.now(); certISO = await certExpiry(); }
   const results = await Promise.all(mons.map(async (m) => [m, m.paused ? null : await check(m, client).catch((e) => ({ ms: null, error: (e as Error).message }) as Res)] as const));
   const old: U = {};

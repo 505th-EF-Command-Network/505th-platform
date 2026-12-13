@@ -425,7 +425,6 @@ export async function onDiscordEventCreate(client: Client<true>, se: GuildSchedu
   if (se.guildId !== env.AUTHORISED_GUILD_ID || se.creatorId === client.user.id) return;
   if ((await settings()).discordEventsSignups === false) return; // Cortana Setup: "Discord-made events get sign-ups" off
   if (await TerminalDoc.exists({ parent: "community_events", "data.discord.scheduledEventId": se.id })) return;
-  const s = await settings();
   const start = se.scheduledStartAt ?? new Date();
   const end = se.scheduledEndAt ?? new Date(start.getTime() + 2 * 3600_000);
   const a = ukParts(start), b = ukParts(end);

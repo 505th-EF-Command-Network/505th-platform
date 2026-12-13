@@ -15,7 +15,6 @@ const db = getFirestore();
 const auth = getAuth();
 const ROOT_ID = "bctA";
 const PFC = "E2 / Private First Class";
-const PLATOONS = ["1st Platoon", "2nd Platoon", "3rd Platoon", "Force Recon", "Corpsmen", "Pilot"];
 const SOURCES = ["Reddit", "Steam Community", "Disboard", "Discord", "Word of Mouth", "Other"];
 const DENY_REASONS = ["Did not pass BCT / not known to instructor", "Did not meet requirements", "Fake or incomplete name", "Duplicate account", "Other"];
 const STAFF_ROLES = new Set(["recruiter", "nco", "staff_nco", "officer", "developer", "commander"]);

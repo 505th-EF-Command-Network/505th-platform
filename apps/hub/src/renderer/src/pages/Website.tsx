@@ -9,8 +9,6 @@ import { askBox } from "../components/Confirm";
  */
 type Val = { url?: string; value?: string; mediaId?: string };
 const SITE = "https://www.505expeditionaryforce.com";
-const IMG = /^(enlist_photo|slider_\d|marine_\d|op_\d|equip_\d|air_\d)$/;
-const isImg = (k: string) => IMG.test(k.split("__")[1] ?? "");
 const v = (o: unknown) => { const x = (o ?? {}) as Val; return x.url || x.value || ""; };
 const ytId = (u: string) => (u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/) ?? [])[1];
 const day = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");

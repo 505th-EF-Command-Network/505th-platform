@@ -69,7 +69,7 @@ export type Aar = Record<"title" | "commander" | "filedBy" | "author" | "locatio
 export type AarData = { reports: Aar[]; events: { id: string; title: string; date: string; type: string; attendees: number }[] };
 export type BctPerson = { id: string; fullName: string; name: string; pfcName: string; initials: string; discordUsername: string; email: string; rank: string; role: string; platoon: string; graduation: string; bctDate: string; bctInstructor: string;
   recruitSource: string; timezone: string; registeredAt: string; approvedAt: string; approvedBy: string; deniedAt: string; deniedBy: string; denyReason: string };
-export type BctData = { pending: BctPerson[]; approved: BctPerson[]; denied: BctPerson[]; thisMonth: number; avg: string; instructors: string[]; platoons: string[]; sources: string[]; denyReasons: string[]; canAct: boolean };
+export type BctData = { pending: BctPerson[]; approved: BctPerson[]; denied: BctPerson[]; thisMonth: number; avg: string; instructors: string[]; sources: string[]; denyReasons: string[]; canAct: boolean };
 export type HubPrefs = { dash?: [string, number][]; nav?: { order: string[]; hidden: string[]; pins: string[]; closed: string[]; rail: boolean }; settings?: AppSettings };
 export type NotifyEvent = "message" | "tag" | "ticket" | "bct" | "op" | "project" | "rank" | "note" | "net" | "staff";
 export type ShortcutId = "palette" | "rail" | "filter" | "messages" | "refresh" | "toggle" | "notes" | "newNote" | "lock" | "settings" | "help" | "dnd";

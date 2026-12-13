@@ -52,7 +52,6 @@ export function Network() {
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [range, setRange] = useState("24H");
-  const [q, setQ] = useState("");
   const [live, setLive] = useState(false);
   const [toast, setToast] = useState<[string, boolean] | null>(null);
   const [edit, setEdit] = useState<NetMonitor | "new" | null>(null);
@@ -106,7 +105,7 @@ export function Network() {
   const [sl, sc] = m ? ST[m.status] ?? ST.pending! : ["", ""];
   const inc = det?.incidents ?? [];
   const groups: [string, NetMonitor[]][] = [];
-  for (const x of ms.filter((y) => y.name.toLowerCase().includes(q.toLowerCase()))) { const g = groups.find((y) => y[0] === x.group); if (g) g[1].push(x); else groups.push([x.group, [x]]); }
+  for (const x of ms) { const g = groups.find((y) => y[0] === x.group); if (g) g[1].push(x); else groups.push([x.group, [x]]); }
   const card = "border border-line bg-panel px-4 py-3";
 
   return (

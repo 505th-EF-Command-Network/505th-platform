@@ -5,7 +5,7 @@
  * embed = 505th embed (title, caption, credit) + the rest as a gallery · grid = images only, grouped (up to 4 show as a grid)
  * plain = image links only (Discord shows them full size). Recorded in discord_messages so it can be deleted from Send Message.
  */
-import { ChannelType, EmbedBuilder, type Client } from "discord.js";
+import { ChannelType, EmbedBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { TerminalDoc } from "@505th/db";

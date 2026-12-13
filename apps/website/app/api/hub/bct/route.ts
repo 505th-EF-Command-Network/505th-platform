@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 type U = Record<string, any>;
 /** Same lists and rules as the Terminal's bct-approvals.js. */
 const PFC = "E2 / Private First Class";
-const PLATOONS = ["1st Platoon", "2nd Platoon", "3rd Platoon", "Force Recon", "Corpsmen", "Pilot"];
 const SOURCES = ["Reddit", "Steam Community", "Disboard", "Discord", "Word of Mouth", "Other"];
 const DENY_REASONS = ["Did not pass BCT / not known to instructor", "Did not meet requirements", "Fake or incomplete name", "Duplicate account", "Other"];
 const STAFF_ROLES = new Set(["recruiter", "nco", "staff_nco", "officer", "developer", "commander"]);
@@ -47,7 +46,7 @@ export async function GET(req: Request) {
     thisMonth: users.filter((u) => u.approvedAt && u.bctInstructor && Date.parse(iso(u.approvedAt)) >= monthStart).length,
     avg: recent.length ? (recent.reduce((s, u) => s + Math.max(0, (Date.parse(iso(u.approvedAt)) - Date.parse(iso(u.registeredAt))) / 864e5), 0) / recent.length).toFixed(1) : "—",
     instructors: users.filter((u) => STAFF_ROLES.has(u.role) && u.status !== "pending" && u.status !== "denied").map(memberName).filter(Boolean).sort(),
-    platoons: PLATOONS, sources: SOURCES, denyReasons: DENY_REASONS, canAct: APPROVE_ROLES.has(a.role),
+    sources: SOURCES, denyReasons: DENY_REASONS, canAct: APPROVE_ROLES.has(a.role),
   });
 }
 

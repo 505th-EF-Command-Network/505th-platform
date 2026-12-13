@@ -39,31 +39,6 @@ async function days(mon: string | null, n: number) {
   return by;
 }
 
-/**
- * 7-day (field name up30 kept so older Hub versions still work) + 24-hour uptime and 24-hour average, counted INSIDE the database (15 Nov: downloading every
- * minute of 30 days — 563 KB — took 15 s on the free M0 cluster, so the Hub gave up). Returns a few numbers per monitor.
- * Last 24 h = today + yesterday from this minute of the day (UK time).
- */
-async function uptimeSums() {
-  const now = new Date(), today = ukDay(now), yest = ukDay(new Date(now.getTime() - 864e5));
-  const [hh, mm] = now.toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number);
-  const minOfDay = hh! * 60 + mm!;
-  const isDown = { $eq: [{ $arrayElemAt: ["$$this", 2] }, 2] };
-  const rows = (await TerminalDoc.aggregate([
-    { $match: { parent: "net_days", "data.day": { $gte: ukDay(new Date(now.getTime() - 7 * 864e5)) } } },
-    { $project: { mon: "$data.mon", b: { $ifNull: ["$data.b", []] },
-      recent: { $switch: { branches: [
-        { case: { $eq: ["$data.day", today] }, then: { $ifNull: ["$data.b", []] } },
-        { case: { $eq: ["$data.day", yest] }, then: { $filter: { input: { $ifNull: ["$data.b", []] }, cond: { $gte: [{ $arrayElemAt: ["$$this", 0] }, minOfDay] } } } },
-      ], default: [] } } } },
-    { $project: { mon: 1, n: { $size: "$b" }, dn: { $size: { $filter: { input: "$b", cond: isDown } } },
-      rn: { $size: "$recent" }, rdn: { $size: { $filter: { input: "$recent", cond: isDown } } },
-      okMs: { $filter: { input: { $map: { input: "$recent", in: { $arrayElemAt: ["$$this", 1] } } }, cond: { $gte: ["$$this", 0] } } } } },
-    { $group: { _id: "$mon", n: { $sum: "$n" }, dn: { $sum: "$dn" }, rn: { $sum: "$rn" }, rdn: { $sum: "$rdn" }, ms: { $sum: { $sum: "$okMs" } }, mc: { $sum: { $size: "$okMs" } } } },
-  ])) as { _id: string; n: number; dn: number; rn: number; rdn: number; ms: number; mc: number }[];
-  return new Map(rows.map((r) => [String(r._id), r]));
-}
-
 /** List: every monitor with its live status, last 90 beats and 24 h / 30 d uptime. */
 export async function overview(w: Who) {
   if (!can(w.role, w.access, "net")) throw new NetError("You don't have Network Status access.", 403);
