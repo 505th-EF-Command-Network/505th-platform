@@ -133,7 +133,7 @@ function buildMenu() {
 function buildPanels() {
   const main = document.querySelector(".main-content");
   if (!main) return;
-  for (const id of ["panel-tickets", "panel-events", "panel-send", "panel-quick", "panel-info", "panel-mod", "panel-projects", "panel-notes", "panel-officers", "panel-network",
+  for (const id of ["panel-alerts", "panel-tickets", "panel-events", "panel-send", "panel-quick", "panel-info", "panel-mod", "panel-projects", "panel-notes", "panel-officers", "panel-network",
     "panel-bot", "panel-overall", "panel-auditv2", "panel-website", "panel-cmd-home", "panel-cmd-access", "panel-hubaccess", "panel-cmd-status", "panel-cmd-sitrep", "panel-cmd-staff", "panel-cmd-promote", "panel-cmd-suspend", "panel-cmd-settings", "panel-cmd-cortana", "panel-modlist", "panel-cmd-rolesync", "panel-help", "panel-lockdown", "panel-cortana-status", "panel-discord-sync"]) {
     if (document.getElementById(id)) continue;
     const p = document.createElement("div");

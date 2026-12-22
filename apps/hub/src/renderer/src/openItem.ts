@@ -3,10 +3,10 @@ import type { Summary } from "../../preload/api";
 import { alertKind } from "./settings";
 
 /**
- * Open the exact project / note from an alert (🔔 list, Dashboard widget, pop-up card).
+ * Open the exact project / note / chat from an alert (🔔 list, Dashboard widget, pop-up card).
  * The page may not be loaded yet, so the id waits here until the page asks for it.
  */
-type Kind = "project" | "note";
+type Kind = "project" | "note" | "chat";
 type Alert = Summary["alerts"][number];
 const waiting: Partial<Record<Kind, string>> = {};
 
@@ -48,7 +48,7 @@ export function openProject(id: string, onPage: (id: string) => void) {
 /** Alert clicked → open its page and the exact item. */
 export function openAlert(a: Alert, onPage: (id: string) => void) {
   const pg = alertPage(a);
-  if (a.projectId) waiting.project = a.projectId; else if (a.noteId) waiting.note = a.noteId;
+  if (a.projectId) waiting.project = a.projectId; else if (a.noteId) waiting.note = a.noteId; else if (a.convId) waiting.chat = a.convId;
   if (pg) onPage(pg);
   dispatchEvent(new Event("hub:item"));
 }

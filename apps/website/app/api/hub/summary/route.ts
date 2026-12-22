@@ -125,7 +125,7 @@ export async function GET(req: Request) {
     },
     ops,
     alerts: alerts.map((n) => { const d = (n.data ?? {}) as U; return { id: n.docId, type: d.type || "", title: d.title || "", body: d.body || "", read: !!d.read, at: d.createdAt ?? null,
-      event: d.event || "", projectId: d.projectId || "", noteId: d.noteId || "" }; }),
+      event: d.event || "", projectId: d.projectId || "", noteId: d.noteId || "", convId: d.convId || "" }; }),
     /** Invites waiting for your answer → the invite card. */
     invites,
     /** Numbers in the side menu. */

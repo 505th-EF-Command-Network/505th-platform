@@ -135,6 +135,7 @@ export default function PhoneAlerts({ canUpload }: { canUpload: boolean }) {
       <div className="pv-cd"><div className="pv-ch">QUIET TIME (YOUR TIME{P.tz ? ` · ${P.tz.split("/").pop()!.replace(/_/g, " ").toUpperCase()}` : ""})</div>
         <div className="pa-seg">{([["off", "OFF"], ["night", "23:00–08:00"], ["custom", "CUSTOM"]] as const).map(([v, l]) => <button key={v} className={P.quiet === v ? "on" : ""} onClick={() => void savePrefs({ ...P, quiet: v })}>{l}</button>)}</div>
         {P.quiet === "custom" && <div className="pv-act"><input type="time" className="pv-in" value={P.from} aria-label="Quiet from" onChange={(e) => void savePrefs({ ...P, from: e.target.value })} /> – <input type="time" className="pv-in" value={P.to} aria-label="Quiet until" onChange={(e) => void savePrefs({ ...P, to: e.target.value })} /></div>}
+        <p className="pv-hint">Alerts are not lost: when quiet time ends, your phone gets one summary.</p>
         <div className="pa-row"><span className="pa-ic">⚑</span><span className="pa-t"><b>Events still come through</b><small>Event starting alerts ignore quiet time</small></span><Sw on={P.letOps} label="Events still come through" onChange={(v) => void savePrefs({ ...P, letOps: v })} /></div>
       </div>
 

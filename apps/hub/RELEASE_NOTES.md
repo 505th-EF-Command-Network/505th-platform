@@ -1,3 +1,9 @@
+505th Command Network v0.4.28
+- New: Alert Centre (🔔 → Open Alert Centre) — Needs an answer, For you, Good to know, plus your earlier alerts
+- Choose where each level reaches you: pop-up, flash or phone, all in one place
+- Do not disturb: alerts wait, and you get one summary when it ends
+- "While you were away" now opens the Alert Centre
+
 505th Command Network v0.4.27
 - New: project invites pop up in the middle of the screen, with Accept, Later and Decline
 - The card waits while you type, have a form open, or have Do not disturb on

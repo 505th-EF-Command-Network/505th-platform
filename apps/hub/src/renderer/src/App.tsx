@@ -14,6 +14,7 @@ import { PolicyGate } from "./components/Policy";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { alertKind, applySettings, isKey, mergeSettings, quietNow } from "./settings";
 import { AwayBanner, Captions, CheatSheet, LockScreen } from "./components/Overlays";
+import { Alerts } from "./pages/Alerts";
 import { useNotifier } from "./useNotifier";
 import { InviteCard } from "./components/InviteCard";
 import type { AppSettings } from "../../preload/api";
@@ -220,7 +221,7 @@ function Shell({ net }: { net: NetState }) {
     <div className="flex h-full flex-col">
       <Guard label="Top bar" small><TopBar sum={data} ov={ov} net={net} access={data.me.access} page={page === "dashboard" ? "Dashboard" : PAGES[page] ?? page} onPage={setPage} onRefresh={refresh} msgOpen={page === "panel-msg2"} onToggleMsg={toggleMessages} /></Guard>
       <UpdateBanner />
-      {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("dashboard"); }} onClose={() => setAway(0)} />}
+      {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("panel-alerts"); }} onClose={() => setAway(0)} />}
       <div className="flex min-h-0 flex-1">
         <SideNav sum={data} ov={ov} page={page} onPage={setPage} onHover={preload} prefs={settings && settings.look.side !== "full" ? { ...navP, rail: true } : navP} onPrefs={(n) => { setNav(n); save({ nav: n }); }}
           onStatus={(s) => void setStatus(s)} onMyFile={() => setMyFile(true)} onSignOut={() => void window.cn.auth.logout()} version={version} />
@@ -241,7 +242,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-tickets" ? <Tickets me={data.me.role} />
           : pg === "panel-transmission" || pg === "panel-send" ? <Transmission access={data.me.access} />
           : pg === "panel-projects" ? <Projects />
-          : pg === "panel-msg2" ? <Messages me={data.me.role} />
+          : pg === "panel-msg2" ? <Messages me={data.me.role} active={pg === page && !locked} />
           : pg === "panel-hubaccess" ? <HubAccess />
           : pg === "panel-officers" ? <Officers />
           : pg === "panel-auditv2" ? <Audit />
@@ -261,6 +262,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-modlist" ? <Modlist />
           : pg === "panel-mod" ? <Moderation />
           : pg === "panel-network" ? <Network />
+          : pg === "panel-alerts" ? <Alerts active={pg === page} ready={!!settings} s={settings ?? mergeSettings(null)} onChange={changeSettings} onPage={setPage} onRead={() => void reload()} />
           : pg === "panel-notes" ? <Notes />
           : pg.startsWith("my-") && pg !== "my-file" ? <Settings tab={pg} s={settings ?? mergeSettings(null)} onChange={changeSettings} onPage={setPage} sum={data} net={net} version={version} onLock={lockNow} onStatus={(x) => void setStatus(x)} pins={navP.pins} />
           : <ComingSoon title={PAGES[pg] ?? "This page"} onBack={() => setPage("dashboard")} />}</Guard>

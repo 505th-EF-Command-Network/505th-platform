@@ -185,7 +185,7 @@ function build() {
       <div class="tb2-alh"><b>ALERTS</b><button class="tb2-lnk" id="tb2AlRead">✓ MARK ALL READ</button></div>
       <div class="tb2-tabs" role="tablist"><button class="on" data-t="all">ALL</button><button data-t="mention">MENTIONS</button><button data-t="cmd">COMMAND</button></div>
       <div class="tb2-list" id="tb2AlList"><div class="tb2-empty">LOADING…</div></div>
-      <div class="tb2-alh" style="border:0;border-top:1px solid rgba(0,217,255,.15)"><a class="tb2-lnk" style="margin:0;text-decoration:none" href="/profile?tab=notif">⚙ ALERT SETTINGS</a></div>
+      <div class="tb2-alh" style="border:0;border-top:1px solid rgba(0,217,255,.15)"><button class="tb2-lnk" id="tb2AlOpen" style="margin:0;color:#00D9FF;font-size:12px">OPEN ALERT CENTRE</button><a class="tb2-lnk" style="text-decoration:none" href="/profile?tab=notif">⚙ SETTINGS</a></div>
     </div>
     <div class="tb2-dd tb3-dd" id="tb3OpDd" hidden role="dialog" aria-label="Next events" style="right:420px"><div class="tb2-alh"><b>NEXT EVENTS</b><button class="tb2-lnk" id="tb3OpGo">EVENTS →</button></div><div id="tb3OpList"></div></div>
     <div class="tb2-dd tb3-dd" id="tb3SysDd" hidden role="dialog" aria-label="System status" style="right:330px;width:300px"><div class="tb2-alh"><b>SYSTEM STATUS</b></div><div id="tb3SysList"></div></div>
@@ -254,6 +254,7 @@ function build() {
     if (a?.projectId) { closeAll(); window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "project", id: a.projectId } })); }
     if (a?.type === "message") { closeAll(); window.openMessagesV2 ? window.openMessagesV2(a.convId) : window.toggleMsgPanel?.(); }
   };
+  $("#tb2AlOpen").onclick = () => { closeAll(); window.showPanel?.("panel-alerts"); };
   $("#tb2AlRead").onclick = async () => {
     const un = alerts.filter((a) => !a.read);
     un.forEach((a) => (a.read = true));

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { Overview, Summary } from "../../preload/api";
-import { alertKind, fire, settingsNow } from "./settings";
+import type { NotifyEvent, Overview, Summary } from "../../preload/api";
+import { alertKind, fire, hasHeld, heldFor, quietNow, settingsNow, takeHeld } from "./settings";
 import { openAlert } from "./openItem";
 
 const ICON: Record<string, string> = { message: "💬", tag: "@", ticket: "🎫", bct: "✚", op: "⚑", project: "☷", invite: "👥", note: "📝", rank: "★" };
@@ -20,6 +20,12 @@ export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p
   const items = useRef(new Map<string, Summary["alerts"][number]>());
   const started = useRef(Date.now());
   const reminded = useRef(false);
+  const last = useRef({ sum, ov }); last.current = { sum, ov };
+
+  // Alerts held by do not disturb belong to the signed-in person (this runs before anything below can fire).
+  const uid = sum?.me.uid ?? "";
+  useEffect(() => { heldFor(uid); }, [uid]);
+  useEffect(() => () => heldFor(""), []);
 
   // 🔔 alerts
   useEffect(() => {
@@ -35,7 +41,7 @@ export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p
       const id = `alert:${a.id}`;
       items.current.set(id, a);
       if (k === "staff") { pages.current.set(`${id}#msg`, "panel-msg2"); fire(k, { id, title: a.title, body: a.body, icon: a.title.startsWith("🌐") ? "🌐" : "🖥", actions: [{ id: "open", label: "VIEW STAFF" }, { id: "msg", label: "MESSAGE" }] }); continue; }
-      fire(k, { id, title: a.title, body: a.body, icon: ICON[k], urgent: k === "message", actions: [{ id: "open", label: "OPEN" }, { id: "read", label: "MARK READ" }] });
+      fire(k, { id, title: a.title, body: a.body, icon: ICON[k], urgent: k === "message" || k === "invite", actions: [{ id: "open", label: "OPEN" }, { id: "read", label: "MARK READ" }] });
     }
   }, [sum]);
 
@@ -50,6 +56,35 @@ export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p
     if (one) items.current.set(id, a); else pages.current.set(id, inv.some((x) => x.projectId) ? "panel-projects" : "panel-notes");
     fire("invite", { id, title: one ? a.title : `${inv.length} invites waiting for you`, body: one ? a.body : "Projects and notes people shared with you.", icon: "👥", actions: [{ id: "open", label: "OPEN" }] });
   }, [sum, ov]);
+
+  // ☾ Do not disturb ended → one summary of the pop-ups it stopped (not the ones you already read or answered).
+  useEffect(() => {
+    const check = () => {
+      const { sum: s, ov: o } = last.current;
+      if (!s || !o || !hasHeld() || quietNow(settingsNow())) return;
+      const n = settingsNow().notify, list: { k: NotifyEvent; title: string }[] = [];
+      // title "" = too old to be in the list: it counts, but has no name to show
+      const add = (k: NotifyEvent, title: string) => void list.push({ k, title });
+      const full = s.alerts.filter((a) => !a.read).length >= 100; // the list stops at 100 unread: then "not in the list" doesn't mean read
+      const many = (c: number, one: string) => `${c} ${one}${c === 1 ? "" : "s"} waiting`;
+      for (const [id, kind] of takeHeld().reverse()) {
+        if (id === "tickets") { if (o.counts.tickets) add("ticket", many(o.counts.tickets, "ticket")); }
+        else if (id === "bct") { if (o.counts.bct) add("bct", many(o.counts.bct, "recruit")); }
+        else if (id === "invites") { const c = s.alerts.filter((a) => !a.read && alertKind(a) === "invite").length; if (c) add("invite", many(c, "invite")); }
+        else if (id.startsWith("op:")) add("op", `Earlier: ${s.ops.find((x) => `op:${x.id}` === id)?.title ?? "an event you signed up for"} was about to start`);
+        else { const a = s.alerts.find((x) => `alert:${x.id}` === id); if (a ? !a.read : full) { add(kind, a?.title ?? ""); } } // not in the list any more = read
+      }
+      if (!list.length) return;
+      // The pop-up only names alerts that may pop up; the flash is for alerts that may flash.
+      const pops = list.filter((x) => n.ev[x.k].popup).map((x) => x.title), flash = list.some((x) => n.ev[x.k].flash), pop = pops.length > 0, names = pops.filter(Boolean);
+      const c = pop ? pops.length : list.length;
+      pages.current.set("quiet", "panel-alerts");
+      fire("rank", { id: "quiet", title: `${c} alert${c === 1 ? "" : "s"} while do not disturb was on`, body: n.preview && names.length ? names.slice(0, 2).join(" · ") : "Open the Hub to read them.", icon: "🔔", urgent: flash, actions: [{ id: "open", label: "OPEN" }] },
+        { popup: n.popup && pop, windows: n.windows && pop, taskbar: n.taskbar && flash, edge: n.edge && flash, sound: false });
+    };
+    const t = setInterval(check, 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   // 🎫 tickets / ✚ recruits waiting (counts going up)
   useEffect(() => {

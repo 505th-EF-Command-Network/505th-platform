@@ -154,6 +154,7 @@ export function TopBar(p: { sum: Summary; ov: Overview | null; net: NetState; pa
                   {!a.read && <i className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cyan" />}
                 </button>); }) : <p className="py-8 text-center text-[11px] tracking-[2px] text-dimmer">NOTHING HERE</p>}
             </div>
+            <button type="button" onClick={() => { setBell(false); p.onPage("panel-alerts"); }} className="block w-full border-t border-cyan/20 px-3 py-2.5 text-center text-[13px] text-cyan hover:bg-cyan/10">Open Alert Centre</button>
           </div>)}
       </div>
       {pal && <Palette access={p.access} onClose={() => setPal(false)} onPage={(id) => { setPal(false); p.onPage(id); }} />}
@@ -167,7 +168,7 @@ function Palette(p: { access: Record<string, boolean>; onClose: () => void; onPa
   const inp = useRef<HTMLInputElement>(null);
   useEffect(() => { inp.current?.focus(); }, []);
   const items = useMemo(() => {
-    const pages: [string, string, string][] = [["dashboard", "■ Dashboard", "PAGES"], ...NAV_LINKS.filter((l) => !l.key || p.access[l.key]).map((l): [string, string, string] => [l.id, `${l.icon} ${l.label}${l.app ? "" : " · soon"}`, "PAGES"])];
+    const pages: [string, string, string][] = [["dashboard", "■ Dashboard", "PAGES"], ["panel-alerts", "🔔 Alert Centre", "PAGES"], ...NAV_LINKS.filter((l) => !l.key || p.access[l.key]).map((l): [string, string, string] => [l.id, `${l.icon} ${l.label}${l.app ? "" : " · soon"}`, "PAGES"])];
     const acts: [string, string, string][] = [["panel-events", "📅 Create event", "ACTIONS"], ["panel-attendance", "▣ Take attendance", "ACTIONS"], ["panel-aar", "✦ Write AAR", "ACTIONS"], ["panel-register", "✚ Approve BCT", "ACTIONS"], ["panel-roster", "★ Award medal / ribbon", "ACTIONS"]];
     const s = q.toLowerCase();
     return [...pages, ...acts.filter(([id]) => NAV_LINKS.find((l) => l.id === id && (!l.key || p.access[l.key])))].filter(([, l]) => !s || l.toLowerCase().includes(s));

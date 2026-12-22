@@ -11,7 +11,7 @@ import { log } from "./log.ts";
 
 const CHANNEL = "505th-live";
 // net_days changes every minute; pages listen to net_status instead.
-const QUIET = new Set(["presence_sessions", "net_days"]);
+const QUIET = new Set(["presence_sessions", "net_days", "push_held"]);
 const pending = new Set<string>();
 let flushTimer: NodeJS.Timeout | undefined;
 

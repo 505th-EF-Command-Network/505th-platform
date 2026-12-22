@@ -189,11 +189,31 @@ export function playDing() {
   } catch { /* no audio device */ }
 }
 
+/**
+ * Alerts stopped by do not disturb, kept until it ends (useNotifier then shows one summary). Only id and kind, no text, and per account:
+ * saved on this PC so a restart doesn't lose them, and the next person who signs in never gets them.
+ */
+let heldUid = "", held = new Map<string, NotifyEvent>();
+const heldKey = () => `hub.held.${heldUid}`;
+const saveHeld = () => { try { if (held.size) localStorage.setItem(heldKey(), JSON.stringify([...held].slice(-300))); else localStorage.removeItem(heldKey()); } catch { /* storage full or off: kept until the app closes */ } };
+export function heldFor(uid: string) {
+  if (uid === heldUid) return;
+  heldUid = uid; held = new Map();
+  if (uid) try { const l: unknown = JSON.parse(localStorage.getItem(heldKey()) ?? "[]"); if (Array.isArray(l)) held = new Map((l as [string, NotifyEvent][]).filter((x) => Array.isArray(x) && x[1] in DEFAULT_SETTINGS.notify.ev)); } catch { /* not readable: start empty */ }
+}
+/** All held [id, kind], oldest first; the list is empty afterwards. */
+export function takeHeld() { const l = [...held]; held.clear(); if (l.length) saveHeld(); return l; }
+export const hasHeld = () => held.size > 0;
+
 /** Send one notification the way My Notifications says. */
 export function fire(kind: NotifyEvent | "test", t: { id: string; title: string; body: string; icon?: string; color?: string; urgent?: boolean; actions?: { id: string; label: string }[] }, force?: { popup: boolean; taskbar: boolean; edge: boolean; sound: boolean; windows?: boolean }) {
   const s = current.notify;
   const ev = kind === "test" ? { popup: true, bell: true, flash: true } : s.ev[kind];
-  if (!force && quietNow(current) && !(kind === "op" && current.notify.letOps)) return;
+  if (!force && quietNow(current) && !(kind === "op" && current.notify.letOps)) {
+    // The update card has its own banner. Everything else waits, if it had a way to reach you.
+    if (heldUid && t.id !== "update" && ((ev.popup && (s.popup || s.windows)) || (ev.flash && (s.taskbar || s.edge)))) { held.set(t.id, kind as NotifyEvent); saveHeld(); }
+    return;
+  }
   const o = force ?? { popup: s.popup && ev.popup, windows: s.windows && ev.popup, taskbar: s.taskbar && ev.flash, edge: s.edge && ev.flash, sound: s.sound && ev.popup };
   if (o.popup || o.taskbar || o.edge || o.windows) {
     const a = current.a11y, body = current.notify.preview || kind === "test" ? t.body : "Open the Hub to read it.";

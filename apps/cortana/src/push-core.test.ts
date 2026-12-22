@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hidden, inQuiet, kindOf, linkOf } from "./push-core.ts";
+import { heldSummary, hidden, inQuiet, kindOf, linkOf } from "./push-core.ts";
 
 test("events decide the kind; old alerts still work by their words", () => {
   assert.equal(kindOf("project", "👥 Project invite", "project.invited"), "invite");
@@ -30,4 +30,8 @@ test("links open the exact project or note, and ignore bad ids", () => {
 test("hidden text gives no details", () => {
   assert.equal(hidden("invite")?.title, "New invite");
   assert.equal(hidden("op"), null);
+});
+test("quiet time ends: one message", () => {
+  assert.deepEqual(heldSummary(["a", "b", "c", "d"], true), { title: "4 alerts from your quiet time", body: "a\nb\nc\n+ 1 more" });
+  assert.deepEqual(heldSummary(["secret"], false), { title: "1 alert from your quiet time", body: "Open the 505th app to read them." });
 });

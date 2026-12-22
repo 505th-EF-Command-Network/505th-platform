@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useOpenItem } from "../openItem";
 import type { MsgData } from "../../../preload/api";
 import { askBox } from "../components/Confirm";
 import { FileWindow } from "./Personnel";
@@ -20,7 +21,7 @@ const when = (iso: string) => { if (!iso) return ""; const d = new Date(iso), t 
 const dayLabel = (iso: string) => { const d = new Date(iso), t = new Date(); const days = Math.floor((+new Date(t.toDateString()) - +new Date(d.toDateString())) / 864e5);
   return days === 0 ? "TODAY" : days === 1 ? "YESTERDAY" : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase(); };
 
-export function Messages(p: { me: string }) {
+export function Messages(p: { me: string; active: boolean }) {
   const [d, setD] = useState<MsgData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -38,10 +39,24 @@ export function Messages(p: { me: string }) {
   const lastType = useRef(0);
   const selRef = useRef(sel); selRef.current = sel;
 
+  // Every chat keeps its own unfinished text, and an answer for a chat you already left is not shown.
+  const drafts = useRef(new Map<string, string>());
+  const pick = (id: string | null) => {
+    if (id === selRef.current) return;
+    if (selRef.current) drafts.current.set(selRef.current, text);
+    selRef.current = id; setSel(id); setText((id && drafts.current.get(id)) || ""); setEmo(false);
+    setD((x) => (x ? { ...x, messages: [] } : x));
+  };
   const load = useCallback(async (conv = selRef.current) => {
-    try { const r = await window.cn.hub.messages(conv ?? undefined); if (!r || "error" in r) setError(r?.error ?? "No answer"); else { setD(r); setError(null); } }
+    try { const r = await window.cn.hub.messages(conv ?? undefined); if (conv !== selRef.current) return false; if (!r || "error" in r) setError(r?.error ?? "No answer"); else { setD(r); setError(null); return true; } }
     catch { setError("This page needs an app restart"); }
+    return false;
   }, []);
+  // On the screen = this page is open, the Hub is not locked, and its window is not hidden.
+  const [seen, setSeen] = useState(!document.hidden);
+  useEffect(() => { const f = () => setSeen(!document.hidden); document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
+  const on = p.active && seen;
+  const active = useRef(on); active.current = on;
   useEffect(() => {
     void load();
     let t: ReturnType<typeof setTimeout> | undefined;
@@ -49,12 +64,13 @@ export function Messages(p: { me: string }) {
     const poll = setInterval(() => { if (!document.hidden && document.documentElement.dataset.page === "panel-msg2") void load(); }, 60_000);
     return () => { off(); clearTimeout(t); clearInterval(poll); };
   }, [load]);
-  // Open a chat → load its messages + mark read.
-  useEffect(() => { if (!sel) return; void load(sel).then(() => window.cn.hub.messagesAction({ action: "read", convId: sel })); }, [sel, load]);
+  // Open a chat → load its messages, then mark read (only when they are really on the screen).
+  useEffect(() => { if (!sel) return; void load(sel).then((shown) => { if (shown && active.current) void window.cn.hub.messagesAction({ action: "read", convId: sel }); }); }, [sel, load]);
+  useOpenItem("chat", (id) => { setNewChat(false); pick(id); });
   const cur = d?.convs.find((c) => c.id === sel) ?? null;
   // New messages arriving in the open chat → mark read, scroll down.
   const count = d?.messages?.length ?? 0;
-  useEffect(() => { body.current?.scrollTo({ top: body.current.scrollHeight }); if (cur?.unread) void window.cn.hub.messagesAction({ action: "read", convId: cur.id }); }, [count, cur?.id, cur?.unread]);
+  useEffect(() => { body.current?.scrollTo({ top: body.current.scrollHeight }); if (cur?.unread && count && on) void window.cn.hub.messagesAction({ action: "read", convId: cur.id }); }, [count, cur?.id, cur?.unread, on]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
 
   const person = useCallback((uid: string) => d?.people.find((x) => x.uid === uid), [d]);
@@ -71,7 +87,7 @@ export function Messages(p: { me: string }) {
     setBusy(true);
     const r = await window.cn.hub.messagesAction({ action: "send", convId: cur.id, text: img ? "" : text, imageUrl: img });
     setBusy(false);
-    if (r.error) setToast(r.error); else { if (!img) setText(""); void load(); }
+    if (r.error) setToast(r.error); else { if (!img) { if (selRef.current === cur.id) setText(""); else drafts.current.delete(cur.id); } void load(); }
   };
   const upload = async (fl: File | undefined) => {
     if (!fl || !cur) return;
@@ -100,7 +116,7 @@ export function Messages(p: { me: string }) {
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {list.map((c) => { const o = c.participants.find((x) => x !== d.me) ?? d.me; return (
-            <button key={c.id} type="button" aria-current={c.id === sel} onClick={() => { setSel(c.id); setEmo(false); }}
+            <button key={c.id} type="button" aria-current={c.id === sel} onClick={() => { pick(c.id); setEmo(false); }}
               className={`flex w-full items-center gap-2.5 border-b border-white/5 px-3 py-2.5 text-left ${c.id === sel ? "bg-cyan/10 shadow-[inset_3px_0_0_var(--color-cyan)]" : "hover:bg-cyan/5"}`}>
               {isGroup(c) ? <i className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-gold font-bold not-italic text-black">#</i> : <Av uid={o} dot />}
               <span className="min-w-0 flex-1"><b className={`block truncate text-[12.5px] ${c.unread ? "font-semibold text-white" : "font-normal text-[#d6dde6]"}`}>{c.pinned && "📌 "}{c.muted && "🔕 "}{title(c)}{isGroup(c) && <span className="ml-1 text-[9px] text-dim">· {c.participants.length}</span>}</b>
@@ -173,10 +189,10 @@ export function Messages(p: { me: string }) {
         <div className="mb-1.5 mt-4 text-[10px] tracking-[2px] text-dim">SHARED IMAGES</div>
         <div className="grid grid-cols-3 gap-1">{(d.messages ?? []).filter((m) => m.imageUrl).slice(-9).reverse().map((m) => <a key={m.id} href={m.imageUrl} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden border border-cyan/15"><img src={m.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" /></a>)}</div>
         {!(d.messages ?? []).some((m) => m.imageUrl) && <p className="text-[11px] text-dimmer">None yet.</p>}
-        <button type="button" onClick={async () => { if (await askBox(`REMOVE THIS CHAT?\n\nIt is removed from your list. The others keep it.`)) { await act({ action: "leave", convId: cur.id }); setSel(null); } }}
+        <button type="button" onClick={async () => { if (await askBox(`REMOVE THIS CHAT?\n\nIt is removed from your list. The others keep it.`)) { await act({ action: "leave", convId: cur.id }); pick(null); } }}
           className="mt-5 w-full border border-bad/50 px-2 py-1 text-[10.5px] tracking-[1.5px] text-bad hover:bg-bad/10">🗑 REMOVE CHAT</button>
       </aside>}
-      {newChat && <NewChat d={d} Av={Av} onClose={() => setNewChat(false)} onDone={(id) => { setNewChat(false); setSel(id); void load(id); }} />}
+      {newChat && <NewChat d={d} Av={Av} onClose={() => setNewChat(false)} onDone={(id) => { setNewChat(false); pick(id); void load(id); }} />}
       {file && <FileWindow id={file} me={p.me} onClose={() => setFile(null)} />}
       {toast && <div role="alert" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 border border-bad bg-panel px-4 py-2 text-[12px] text-bad">⚠ {toast}</div>}
     </main>

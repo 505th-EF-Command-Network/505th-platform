@@ -248,7 +248,7 @@ function Notifs({ s, onChange }: P) {
   return <>
     <Head t="🔔 NOTIFICATIONS" d="CHOOSE WHAT TELLS YOU, AND HOW · SAVED TO YOUR ACCOUNT" />
     <Group t="DO NOT DISTURB">
-      <Row t="Do not disturb" d={n.dnd === "off" ? "Alerts always pop up" : "Alerts wait in the 🔔 bell"}>
+      <Row t="Do not disturb" d={n.dnd === "off" ? "Alerts always pop up" : "Alerts wait in the 🔔 bell, and you get one summary when it ends"}>
         {n.dnd === "custom" && <><Time v={n.dndFrom} label="Quiet from" onChange={(v) => set({ dndFrom: v })} />–<Time v={n.dndTo} label="Quiet until" onChange={(v) => set({ dndTo: v })} /></>}
         <Seg v={n.dnd} label="Do not disturb" opts={[["off", "OFF"], ["on", "ALWAYS"], ["night", "NIGHT"], ["custom", "CUSTOM"]]} onChange={(v) => set({ dnd: v })} /></Row>
       {(n.dnd === "night" || n.dnd === "custom") && <div className="border-b border-white/5 px-3.5 py-2.5"><div className="relative h-3 bg-white/5" aria-hidden="true">

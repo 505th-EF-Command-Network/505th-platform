@@ -45,7 +45,7 @@ const GROUPS: Group[] = [
 const ALL_LINKS = GROUPS.flatMap((g) => g.links);
 export const PAGES: Record<string, string> = {
   ...Object.fromEntries(ALL_LINKS.map((l) => [l.id, l.label])),
-  "my-settings": "Settings", "my-appearance": "Appearance", "my-a11y": "Accessibility", "my-security": "Security", "my-backup": "Backup & Reset", "my-devices": "My Devices", "my-notifications": "Notifications & Sounds", "my-shortcuts": "Keyboard Shortcuts", "my-about": "About", "panel-hubaccess": "Hub Access", "panel-msg2": "Messages", "alerts": "Alerts",
+  "panel-alerts": "Alert Centre", "my-settings": "Settings", "my-appearance": "Appearance", "my-a11y": "Accessibility", "my-security": "Security", "my-backup": "Backup & Reset", "my-devices": "My Devices", "my-notifications": "Notifications & Sounds", "my-shortcuts": "Keyboard Shortcuts", "my-about": "About", "panel-hubaccess": "Hub Access", "panel-msg2": "Messages", "alerts": "Alerts",
 };
 export const NAV_LINKS = ALL_LINKS;
 export type NavPrefs = NonNullable<HubPrefs["nav"]>;

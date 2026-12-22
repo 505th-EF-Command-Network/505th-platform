@@ -31,13 +31,17 @@ export type AuthState =
   | { status: "offline"; error: string };
 export type MyStatus = { state: "online" | "dnd" | "invisible" | "offline"; note?: string; untilISO?: string | null };
 export type StaffRow = { uid: string; name: string; role: string; level: number; state: "online" | "dnd" | "offline"; page: string; tz?: string; where?: "hub" | "terminal" | "both" | ""; voice?: string; discord?: string; usage?: { weekMins: number; days: number; bars: number[]; lastISO: string } | null; lastSeenISO?: string; note: string; until: string | null; photo: string | null };
+/** Alert Centre (website lib/alerts/core.ts). ask = needs an answer · you = for you · fyi = good to know, joined by kind. */
+export type AlertRow = { id: string; type: string; event: string; title: string; body: string; read: boolean; at: string; projectId: string; noteId: string; convId: string };
+export type AlertCentreData = { ask: { key: string; kind: "invite" | "ticket" | "bct"; title: string; body: string; at: string; projectId: string }[]; you: AlertRow[];
+  fyi: { key: string; title: string; at: string; items: AlertRow[] }[]; more: number; phone: { count: number; ev: Record<string, boolean> } };
 export type InviteItem = { id: string; title: string; category: string; by: string; role: "editor" | "viewer"; message: string; atISO: string; remindedISO: string };
 export type Summary = {
   me: { uid: string; name: string; role: string; rank: string; platoon: string; attendance: number; pt: number; opsAttended: number; opsEligible: number; status: MyStatus; access: Record<string, boolean> };
   ops: { id: string; title: string; startAtISO: string; opType: string; signedUp: number; mine: string | null; myChoice: string | null; myWaiting: boolean; open: boolean; linked: boolean;
     buttons: { key: string; emoji: string; label: string; style: string; limit: number; count: number; waiting: number }[] }[];
   /** event / projectId / noteId: what happened and what to open (missing from a website older than Hub 0.4.26). */
-  alerts: { id: string; type: string; title: string; body: string; read: boolean; at: unknown; event?: string; projectId?: string; noteId?: string }[];
+  alerts: { id: string; type: string; title: string; body: string; read: boolean; at: unknown; event?: string; projectId?: string; noteId?: string; convId?: string }[];
   /** Side menu numbers: unanswered project invites, notes newly shared with you. */
   counts?: { projects: number; notes: number };
   /** Invites waiting for your answer (invite card). */
@@ -210,7 +214,9 @@ declare global {
         bctAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
         overview(): Promise<Overview | { error: string }>;
         savePrefs(body: HubPrefs): Promise<{ ok?: boolean; error?: string }>;
-        readAlerts(body: { ids?: string[]; all?: boolean }): Promise<{ ok?: boolean; error?: string }>;
+        alertCentre(): Promise<AlertCentreData | { error: string }>;
+        earlierAlerts(cursor: string): Promise<{ items: AlertRow[]; next: string | null } | { error: string }>;
+        readAlerts(body: { ids?: string[]; all?: boolean; phoneEv?: Record<string, boolean> }): Promise<{ ok?: boolean; error?: string }>;
         rsvp(eventId: string, key: string): Promise<{ ok?: boolean; msg?: string; waiting?: boolean; error?: string }>;
         history(): Promise<HistData | { error: string }>;
         historyAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;

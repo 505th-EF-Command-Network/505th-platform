@@ -50,3 +50,9 @@ export function hidden(kind: PushKind): { title: string; body: string } | null {
   return kind === "message" ? { title: "New message", body } : kind === "invite" ? { title: "New invite", body } : kind === "note" ? { title: "Note reminder", body }
     : kind === "tag" ? { title: "You were tagged", body } : kind === "project" ? { title: "Project alert", body } : null;
 }
+
+/** One message for everything that came in quiet time. titles = newest first; preview off → only the number. */
+export function heldSummary(titles: string[], preview: boolean) {
+  const n = titles.length;
+  return { title: `${n} alert${n === 1 ? "" : "s"} from your quiet time`, body: preview ? titles.slice(0, 3).join("\n") + (n > 3 ? `\n+ ${n - 3} more` : "") : "Open the 505th app to read them." };
+}
