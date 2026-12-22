@@ -15,7 +15,7 @@ const pad = (s, n) => String(s).padEnd(n).slice(0, n);
 await mongoose.connect(uri, { dbName: process.env.MONGODB_DB ?? "505th", maxPoolSize: 2, serverSelectionTimeoutMS: 15_000 });
 const db = mongoose.connection.db;
 const s = await db.command({ dbStats: 1 });
-console.log(`\n505th database — ${mb(s.storageSize + s.indexSize).trim()} used of 512 MB (free tier) · ${s.objects} documents\n`);
+console.log(`\n505th database — ${mb(s.dataSize + s.indexSize).trim()} used of 512 MB (free tier; Atlas counts uncompressed data + indexes) · ${s.objects} documents\n`);
 
 const rows = [];
 for (const c of await db.listCollections({}, { nameOnly: true }).toArray()) {

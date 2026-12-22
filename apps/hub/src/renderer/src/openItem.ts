@@ -6,7 +6,7 @@ import { alertKind } from "./settings";
  * Open the exact project / note / chat from an alert (🔔 list, Dashboard widget, pop-up card).
  * The page may not be loaded yet, so the id waits here until the page asks for it.
  */
-type Kind = "project" | "note" | "chat";
+type Kind = "project" | "note" | "chat" | "point";
 type Alert = Summary["alerts"][number];
 const waiting: Partial<Record<Kind, string>> = {};
 
@@ -43,6 +43,13 @@ export function alertPage(a: Alert): string | null {
 export function openProject(id: string, onPage: (id: string) => void) {
   waiting.project = id;
   onPage("panel-projects");
+  dispatchEvent(new Event("hub:item"));
+}
+
+/** Open one roadmap point (from its project). */
+export function openPoint(id: string, onPage: (id: string) => void) {
+  waiting.point = id;
+  onPage("panel-roadmap");
   dispatchEvent(new Event("hub:item"));
 }
 

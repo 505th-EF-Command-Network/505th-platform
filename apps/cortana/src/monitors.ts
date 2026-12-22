@@ -108,16 +108,19 @@ async function check(m: Mon, client: Client<true>): Promise<Res> {
     case "db": {
       const r = await timed(async () => { await TerminalDoc.db.db!.command({ ping: 1 }); });
       if (r.ms == null) return r;
-      // Storage used (Atlas free tier M0 = 512 MB). Checked every 10 minutes.
+      // Storage used (Atlas free tier M0 = 512 MB). Atlas counts the data UNCOMPRESSED + indexes (dataSize + indexSize), not the size on disk. Checked every 10 minutes.
       if (Date.now() - dbSize.at > 10 * 60_000) {
+        dbSize.at = Date.now();
         try {
-          const st = (await TerminalDoc.db.db!.command({ dbStats: 1, scale: 1 })) as { storageSize?: number; indexSize?: number };
-          dbSize = { at: Date.now(), mb: ((st.storageSize ?? 0) + (st.indexSize ?? 0)) / 1048576 };
+          const st = (await TerminalDoc.db.db!.command({ dbStats: 1, scale: 1 })) as { dataSize?: number; indexSize?: number };
+          dbSize = { at: Date.now(), ok: Date.now(), mb: ((st.dataSize ?? 0) + (st.indexSize ?? 0)) / 1048576 };
         } catch { /* stats not allowed → just the ping */ }
       }
       const cap = Number(process.env.DB_LIMIT_MB) || 512;
-      if (dbSize.mb == null) return r;
-      const pct = Math.round((dbSize.mb / cap) * 100);
+      if (dbSize.mb == null || Date.now() - dbSize.ok > 3600_000) return r; // no answer for an hour: show no old number
+      const full = (dbSize.mb / cap) * 100, pct = Math.floor(full);
+      // At 512 MB Atlas refuses every save, so warn early: from 80 % once a day.
+      if (full >= 80) await warnFull(pct, dbSize.mb, cap).catch((e) => log.warn(`Storage warning failed: ${(e as Error).message}`));
       return { ...r, info: `${dbSize.mb.toFixed(1)} MB of ${cap} MB used (${pct}%) · ${(cap - dbSize.mb).toFixed(0)} MB left${pct >= 85 ? " ⚠ nearly full" : ""}` };
     }
     case "bot": { const p = client.ws.ping; return { ms: p >= 0 ? p : 1, info: `uptime ${Math.round(process.uptime() / 3600)} h` }; }
@@ -142,15 +145,24 @@ async function alertDiscord(client: Client<true>, title: string, text: string, c
   const ch = await client.channels.fetch(id).catch(() => null);
   if (ch && "send" in ch) await ch.send({ embeds: [new EmbedBuilder().setColor(color).setTitle(title).setDescription(text).setFooter({ text: "505th Network Status", iconURL: LOGO }).setTimestamp()], allowedMentions: { parse: [] } }).catch(() => {});
 }
-/** 🔔 alert (+ Hub pop-up) to the Commander and Developer(s). */
+/** 🔔 alert (+ Hub pop-up) to the Commander and Developer(s). Returns how many people got it. */
 export async function alertStaff(title: string, body: string) {
   const who = await TerminalDoc.find({ parent: "users", "data.role": { $in: ["commander", "developer"] } }, { docId: 1 }).lean();
   const now = new Date();
+  let got = 0;
   for (const u of who) {
     const id = autoId();
     await TerminalDoc.create({ _id: `notifications/${u.docId}/items/${id}`, parent: `notifications/${u.docId}/items`, docId: id, createTime: now, updateTime: now,
-      data: { type: "network", read: false, title, body, createdAt: now } }).catch(() => {});
+      data: { type: "network", read: false, title, body, createdAt: now } }).then(() => { got++; }, () => {});
   }
+  return got;
+}
+
+/** One warning a day. The day is saved after someone got it, so a restart does not repeat it and a failed one is tried again. */
+async function warnFull(pct: number, mb: number, cap: number) {
+  const day = ukDay();
+  if ((((await TerminalDoc.findById("bot_status/storage_warning", { data: 1 }).lean())?.data ?? {}) as U).day === day) return;
+  if (await alertStaff(`🔴 Database storage is ${pct}% full`, `${mb.toFixed(0)} of ${cap} MB used. When it is full, nothing can be saved any more.`)) await patchDoc("bot_status", "storage_warning", { day });
 }
 
 async function seed() {
@@ -161,7 +173,7 @@ async function seed() {
   }
 }
 
-let dbSize: { at: number; mb: number | null } = { at: 0, mb: null };
+let dbSize: { at: number; ok: number; mb: number | null } = { at: 0, ok: 0, mb: null }; // at = last try, ok = last answer
 let lastCert = 0, certISO: string | null = null;
 async function run(client: Client<true>) {
   const mons = (await TerminalDoc.find({ parent: "net_monitors" }, { docId: 1, data: 1 }).lean()).map((d) => ({ id: String(d.docId), ...((d.data ?? {}) as U) }) as Mon)

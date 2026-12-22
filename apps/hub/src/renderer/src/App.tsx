@@ -243,7 +243,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-tickets" ? <Tickets me={data.me.role} />
           : pg === "panel-transmission" || pg === "panel-send" ? <Transmission access={data.me.access} />
           : pg === "panel-roadmap" ? <Roadmap />
-          : pg === "panel-projects" ? <Projects />
+          : pg === "panel-projects" ? <Projects onPage={setPage} />
           : pg === "panel-msg2" ? <Messages me={data.me.role} active={pg === page && !locked} />
           : pg === "panel-hubaccess" ? <HubAccess />
           : pg === "panel-officers" ? <Officers />

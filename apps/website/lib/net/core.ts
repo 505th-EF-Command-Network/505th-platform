@@ -39,6 +39,17 @@ async function days(mon: string | null, n: number) {
   return by;
 }
 
+/** Database storage. Atlas free tier: 512 MB of uncompressed data + indexes. Read at most every 5 minutes. */
+let size: { at: number; ok: number; usedMb: number | null } = { at: 0, ok: 0, usedMb: null }; // at = last try, ok = last answer
+async function storage() {
+  if (Date.now() - size.at > 5 * 60_000) {
+    const s = (await TerminalDoc.db.db!.command({ dbStats: 1 }).catch(() => null)) as { dataSize?: number; indexSize?: number } | null;
+    const now = Date.now();
+    size = s ? { at: now, ok: now, usedMb: ((s.dataSize ?? 0) + (s.indexSize ?? 0)) / 1048576 } : { ...size, at: now };
+  }
+  return size.usedMb === null || Date.now() - size.ok > 3600_000 ? null /* no answer for an hour: show no old number */ : { usedMb: size.usedMb, capMb: Number(process.env.DB_LIMIT_MB) || 512 };
+}
+
 /** List: every monitor with its live status, last 90 beats and 24 h / 30 d uptime. */
 export async function overview(w: Who) {
   if (!can(w.role, w.access, "net")) throw new NetError("You don't have Network Status access.", 403);
@@ -62,7 +73,7 @@ export async function overview(w: Who) {
       avg24: sm?.mc ? Math.round(sm.ms / sm.mc) : null };
   });
   const lastCheck = list.reduce((a, m) => (m.checkedAtISO > a ? m.checkedAtISO : a), "");
-  return { canEdit: canEdit(w), cortanaChecking: !!lastCheck && now - Date.parse(lastCheck) < STALE_MS, lastCheckISO: lastCheck, monitors: list };
+  return { canEdit: canEdit(w), cortanaChecking: !!lastCheck && now - Date.parse(lastCheck) < STALE_MS, lastCheckISO: lastCheck, monitors: list, storage: await storage() };
 }
 
 const RANGES: Record<string, number> = { "1H": 60, "24H": 1440, "7D": 10080 };

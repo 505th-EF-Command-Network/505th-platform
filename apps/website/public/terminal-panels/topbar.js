@@ -330,12 +330,20 @@ async function sysCheck() {
   $("#tb3SysList").innerHTML = rows.map(([n, g, t]) => `<div class="tb3-row"><i class="tb3-dot" style="background:${g ? "#22e07a" : "#ff4d4d"};color:${g ? "#22e07a" : "#ff4d4d"}"></i>${n}<small>${t}</small></div>`).join("")
     + (mons.length ? `<div class="tb2-alh" style="margin-top:4px"><b>SERVICES</b>${net.cortanaChecking ? "" : '<small style="color:#ff4d4d">CORTANA ISN\'T CHECKING</small>'}</div>`
       + mons.map((m) => `<div class="tb3-row"><i class="tb3-dot" style="background:${C[m.status] || "#7d8a99"};color:${C[m.status] || "#7d8a99"}"></i>${esc(m.name)}<small style="color:${C[m.status] || "#7d8a99"}">${L[m.status] || "—"}${m.ms != null && m.status !== "down" ? ` · ${m.ms} MS` : ""}</small></div>`).join("")
-      + `<div class="tb2-alh" style="border-top:1px solid rgba(255,255,255,.06)"><small style="color:#7d8a99">LIVE FROM CORTANA</small><button class="tb2-lnk" id="tb3NetChk">↻ CHECK NOW</button></div>` : "");
+      + storageRow(net.storage) + `<div class="tb2-alh" style="border-top:1px solid rgba(255,255,255,.06)"><small style="color:#7d8a99">LIVE FROM CORTANA</small><button class="tb2-lnk" id="tb3NetChk">↻ CHECK NOW</button></div>` : "");
   const chk = $("#tb3NetChk");
   if (chk) chk.onclick = (e) => { e.stopPropagation(); chk.textContent = "CHECKING…"; fetch("/api/terminal/network", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "check" }) }).finally(() => setTimeout(sysCheck, 4000)); };
   $("#tb3SysDot").style.background = col;
   $("#tb3SysDot").style.color = col;
   $("#tb3SysTx").textContent = bad ? "SYSTEM ISSUE" : down ? `NET · ${down} DOWN` : slow ? `NET · ${slow} SLOW` : mons.length ? `NET · ALL UP ${mons.length}/${mons.length}` : "CORTANA · SITE";
+}
+
+/** How full the database is (MongoDB free tier). Green, amber from 60 %, red from 80 %. */
+function storageRow(s) {
+  if (!s) return "";
+  const p = Math.min(100, (s.usedMb / s.capMb) * 100), c = p >= 80 ? "#ff4d4d" : p >= 60 ? "#f59e0b" : "#22e07a";
+  return `<div style="padding:10px 14px;border-top:1px solid rgba(255,255,255,.06);font-size:12.5px;color:#c6d0da"><div style="display:flex;justify-content:space-between;gap:8px"><span>Database storage</span><span style="color:${c}">${s.usedMb.toFixed(1)} of ${s.capMb} MB</span></div>
+    <span role="img" aria-label="Database storage ${p.toFixed(1)}% full" style="display:block;height:8px;margin:6px 0 4px;background:#27343e"><i style="display:block;height:100%;width:${Math.max(1, p)}%;background:${c}"></i></span><span style="font-size:12px;color:#aebdcc">${p < 1 ? "Less than 1" : Math.floor(p)}% full${p >= 80 ? ". Clean up soon: when it is full, nothing can be saved." : ""}</span></div>`;
 }
 
 async function start(user) {

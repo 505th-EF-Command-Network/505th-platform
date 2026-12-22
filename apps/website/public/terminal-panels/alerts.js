@@ -8,7 +8,7 @@ import { kindOf } from "./sounds.js";
 
 const API = "/api/terminal/alerts", ROOT = "alertC";
 const LEVELS = [["ask", "Needs an answer", "Stays here until it is answered", "#f59e0b", ["invite", "ticket", "bct"]], ["you", "For you", "Clears when you open it", "#00D9FF", ["message", "tag", "op", "event", "project", "rank", "note"]],
-  ["fyi", "Good to know", "The same kind is joined into one line", "#9fb0c0", ["net", "staff"]]];
+  ["fyi", "Good to know", "Similar alerts are grouped in one line", "#9fb0c0", ["net", "staff"]]];
 let D = null, old = null, tab = "all", open = null, root = null, busy = false, run = 0, error = "";
 
 const ago = (iso) => { const t = Date.parse(iso); if (!t) return ""; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
@@ -47,8 +47,8 @@ function level([id, name, info, c]) {
 function phone() {
   if (!D.phone.count) return `<p>Phone alerts are not set up. Open the 505th website on your phone, then <a href="/profile?tab=phone">Profile → Phone &amp; Sounds</a>.</p>`;
   return LEVELS.map(([id, name, , c, kinds]) => { const v = kinds.map((k) => D.phone.ev[k] !== false), s = v.every(Boolean) ? "on" : v.some(Boolean) ? "some" : "off";
-    return `<button class="sw ${s}" style="--c:${c}" data-x="phone" data-k="${id}" aria-disabled="${busy}" aria-pressed="${s === "on" ? "true" : s === "some" ? "mixed" : "false"}">${s === "on" ? "✓ " : s === "some" ? "– " : ""}${name}</button>`; }).join("")
-    + `<p>“–” means only some alerts of that level. Notes shared with you follow “Needs an answer”. <a href="/profile?tab=phone">Set each alert, quiet time and sounds</a>. In quiet time your phone waits, then sends one summary.</p>`;
+    return `<button class="sw ${s}" data-x="phone" data-k="${id}" aria-disabled="${busy}" aria-pressed="${s === "on" ? "true" : s === "some" ? "mixed" : "false"}"><i aria-hidden="true">${s === "on" ? "✓" : s === "some" ? "◐" : ""}</i>${name}${s === "on" ? "" : s === "some" ? ": some" : ": off"}</button>`; }).join("")
+    + `<p>“Some” means only some alerts of that level. When someone shares a note with you, it uses “Needs an answer”. Your own note reminders use “For you”. <a href="/profile?tab=phone">Set each alert, quiet time and sounds</a>. In quiet time your phone waits, then sends one summary.</p>`;
 }
 function draw() {
   if (!root) return;
@@ -94,16 +94,16 @@ async function click(e) {
 const CSS = `
 #${ROOT} .tp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}#${ROOT} .tp .h1{border:0;padding:0;margin-right:auto}
 #${ROOT} button{font:inherit;cursor:pointer}#${ROOT} button:disabled{opacity:.45;cursor:default}#${ROOT} button:focus-visible,#${ROOT} a:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
-#${ROOT} .tb,#${ROOT} .bt,#${ROOT} .sw{min-height:40px;padding:6px 15px;background:none;border:1px solid rgba(255,255,255,.2);color:#8d9aa9;font-size:13px}#${ROOT} .tb.on{border-color:#00D9FF;background:rgba(0,217,255,.1);color:#fff}
+#${ROOT} .tb,#${ROOT} .bt,#${ROOT} .sw{min-height:40px;padding:6px 15px;background:none;border:1px solid rgba(255,255,255,.2);color:#aebdcc;font-size:13px}#${ROOT} .tb.on{border-color:#00D9FF;background:rgba(0,217,255,.1);color:#fff}
 #${ROOT} .bt{border-color:currentColor;color:#d6dde6;flex-shrink:0}#${ROOT} .bt:hover{background:rgba(255,255,255,.06)}
 #${ROOT} .co{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}#${ROOT} .ma{flex:3 1 480px;min-width:0;display:flex;flex-direction:column;gap:16px}
 #${ROOT} aside{flex:2 1 300px;min-width:0;display:flex;flex-direction:column;gap:10px;padding:16px 18px;border:1px solid var(--l);background:var(--p)}
-#${ROOT} h2{margin:0;font:700 18px Rajdhani,sans-serif;color:#d6dde6}#${ROOT} p{margin:0;font-size:12.5px;line-height:1.6;color:#8d9aa9}#${ROOT} a{color:#00D9FF}
+#${ROOT} h2{margin:0;font:700 18px Rajdhani,sans-serif;color:#d6dde6}#${ROOT} p{margin:0;font-size:12.5px;line-height:1.6;color:#aebdcc}#${ROOT} a{color:#00D9FF}
 #${ROOT} .lv{border:1px solid var(--l);background:var(--p)}#${ROOT} .lv.hot{border-color:rgba(245,158,11,.6)}
-#${ROOT} .lh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:12px 16px}#${ROOT} .lh span{font-size:12.5px;color:#8d9aa9}#${ROOT} .lk{margin-left:auto;background:none;border:0;color:#00D9FF;font-size:12.5px}
+#${ROOT} .lh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:12px 16px}#${ROOT} .lh span{font-size:12.5px;color:#aebdcc}#${ROOT} .lk{margin-left:auto;background:none;border:0;color:#00D9FF;font-size:12.5px}
 #${ROOT} .r{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid rgba(255,255,255,.07)}#${ROOT} .r.s{padding-left:34px;background:rgba(0,0,0,.2)}#${ROOT} .r>div{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
-#${ROOT} .r b{display:block;font-weight:400;font-size:15px;color:#fff}#${ROOT} .r.rd b{color:#aeb9c4}#${ROOT} .r small{font-size:12.5px;color:#8d9aa9}#${ROOT} .cl{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);font-size:14px;color:#8d9aa9}
-#${ROOT} .sw{text-align:left}#${ROOT} .sw.on,#${ROOT} .sw.some{border-color:var(--c);color:#fff}#${ROOT} .sw.on{background:rgba(255,255,255,.07)}
+#${ROOT} .r b{display:block;font-weight:400;font-size:15px;color:#fff}#${ROOT} .r.rd b{color:#aeb9c4}#${ROOT} .r small{font-size:12.5px;color:#aebdcc}#${ROOT} .cl{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);font-size:14px;color:#aebdcc}
+#${ROOT} .sw{text-align:left}#${ROOT} .sw.off{background:#080d12}#${ROOT} .sw i{margin-right:6px;font-style:normal}#${ROOT} .sw.on{border-color:#22e07a;background:rgba(34,224,122,.12);color:#fff}#${ROOT} .sw.on i{color:#22e07a}#${ROOT} .sw.some{border-color:#f59e0b;background:rgba(245,158,11,.12);color:#fff}#${ROOT} .sw.some i{color:#f59e0b}
 #${ROOT} .er{margin-bottom:14px;padding:8px 12px;border-left:3px solid #ff4d4d;background:rgba(255,77,77,.1);color:#fff;font-size:13px}
 `;
 onReady(() => {

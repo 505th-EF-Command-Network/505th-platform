@@ -65,7 +65,8 @@ export function notify(msg, err) {
   if (!n) return;
   n.textContent = msg;
   n.className = "notification show" + (err ? " error" : "");
-  setTimeout(() => (n.className = "notification"), 3000);
+  clearTimeout(n._t); // an older message must not hide this one
+  n._t = setTimeout(() => (n.className = "notification"), err ? 8000 : 3000); // problems stay longer, so there is time to read them
 }
 
 let _me = null;

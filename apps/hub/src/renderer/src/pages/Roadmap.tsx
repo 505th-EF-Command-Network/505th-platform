@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoadData, RoadEmbed, RoadPoint } from "../../../preload/api";
 import { askBox } from "../components/Confirm";
+import { useOpenItem } from "../openItem";
 
 /**
  * WORKSPACE → ROADMAP (approved mock 2026-12-22). Same data + rules as the website (lib/roadmap/core.ts).
@@ -10,11 +11,12 @@ import { askBox } from "../components/Confirm";
 const STAGE = { done: ["Finished", "#22e07a"], now: ["Working on now", "#00d9ff"], next: ["Next", "#f59e0b"], later: ["Future", "#9fb0c0"] } as const;
 const LIST = { staff: ["Staff only", "#aeb9c4", "Only staff with Roadmap access."], surprise: ["Surprise", "#f0d070", "Staff see it. Supporters wait for the reveal."], sup: ["Supporters", "#ff9d8a", "Goes in #patreon-net updates. Patreon supporters see it there."] } as const;
 const PICK = ["title", "when", "stage", "list", "bullets", "images", "proj", "tease", "reveal"] as const;
+const HELLO = "Here is what we are building for the 505th. Thank you for your support!";
 type Draft = Pick<RoadPoint, (typeof PICK)[number]>;
 const draftOf = (p: RoadPoint) => Object.fromEntries(PICK.map((k) => [k, p[k]])) as Draft;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const fld = "min-h-[44px] w-full border border-cyan/30 bg-[#070a0f] px-3 py-2 text-[14px] text-white disabled:opacity-50";
-const lbl = "flex flex-col gap-1 text-[13px] text-[#8d9aa9]";
+const lbl = "flex flex-col gap-1 text-[13px] text-[#aebdcc]";
 const btn = "min-h-[42px] border px-4 py-1.5 text-[13.5px] disabled:opacity-45";
 const gold = "border-gold bg-gold font-bold text-[#171203]";
 
@@ -33,24 +35,30 @@ export function Roadmap() {
   const cur = d?.points.find((p) => p.id === sel) ?? null;
   // What I opened (to know if I changed something, also after someone else saved).
   const base = useRef<Draft | null>(null);
-  const dirty = !!e && !!base.current && !same(e, base.current);
+  // Someone deleted this point while I was writing: my text counts as unsaved until I save it or throw it away.
+  const [gone, setGone] = useState(false);
+  const dirty = !!e && !!base.current && (gone || !same(e, base.current));
   const half = useRef(""); half.current = bullet.trim();
   const live = useRef({ sel, dirty, e }); live.current = { sel, dirty, e };
-  const show = useCallback((p: RoadPoint | null) => { base.current = p ? draftOf(p) : null; setE(base.current); setVer(p?.version ?? ""); setSel(p?.id ?? ""); if (p?.id !== live.current.sel) setBullet(""); // same point refreshed: a half-written bullet point stays
+  const show = useCallback((p: RoadPoint | null) => { setGone(false); base.current = p ? draftOf(p) : null; setE(base.current); setVer(p?.version ?? ""); setSel(p?.id ?? ""); if (p?.id !== live.current.sel) setBullet(""); // same point refreshed: a half-written bullet point stays
     live.current = { sel: p?.id ?? "", dirty: false, e: base.current }; }, []);
-  const run = useRef(0);
+  const hello = useRef(HELLO); // the message stays if you leave the send page before sending
+  const run = useRef(0), want = useRef("");
   /** soft = open that point only if nobody is typing here now. */
   const load = useCallback(async (open?: string, soft = false) => {
+    if (open && soft) want.current = open; // a refresh in between must not cancel it
     const n = ++run.current;
     const r = await window.cn.hub.roadmap().catch(() => ({ error: "This page needs an app restart" }));
     if (n !== run.current) return;
     if (!r || "error" in r) { setError(r?.error ?? "No answer from the app"); return; }
     setD(r); setError("");
+    if (!open && want.current) { open = want.current; soft = true; }
+    want.current = "";
     if (soft && (live.current.dirty || half.current)) open = undefined;
     const L = live.current;
-    if (!open && half.current && L.e && !r.points.some((p) => p.id === L.sel)) { // point deleted by someone: the half-written bullet joins the text that can be saved
-      const e2 = { ...L.e, bullets: [...L.e.bullets, { text: half.current, done: false }] };
-      setE(e2); setBullet(""); live.current = { sel: L.sel, dirty: true, e: e2 };
+    if (!open && L.e && (L.dirty || half.current) && !r.points.some((p) => p.id === L.sel)) { // point deleted by someone: a half-written bullet joins the text that can be saved
+      const e2 = half.current ? { ...L.e, bullets: [...L.e.bullets, { text: half.current, done: false }] } : L.e;
+      setGone(true); setE(e2); setBullet(""); live.current = { sel: L.sel, dirty: true, e: e2 };
     }
     const id = open ?? live.current.sel;
     if (open || !live.current.dirty) show(r.points.find((p) => p.id === id) ?? r.points.find((p) => p.stage === "now") ?? r.points[0] ?? null);
@@ -61,7 +69,7 @@ export function Roadmap() {
     const off = window.cn.net.onTopic((x) => { if (x === "roadmap" || x === "projects_v2") { clearTimeout(t); t = setTimeout(() => void load(), 400); } });
     return () => { off(); clearTimeout(t); };
   }, [load]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!toast || !toast[1]) return; /* problems stay until you close them */ const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t); }, [toast]);
 
   /** open = which point to show after it worked. keep = it was a save: what I typed in the meantime stays. */
   const act = async (body: Record<string, unknown>, open?: (id?: string) => string | undefined, keep?: Partial<Draft>) => {
@@ -81,15 +89,24 @@ export function Roadmap() {
     return !r.error;
   };
   const leave = async () => (!live.current.dirty && !bullet.trim()) || (await askBox("LEAVE WITHOUT SAVING?\n\nYour changes to this point are not saved.", { go: "LEAVE", tone: "warn" }));
-  const pick = async (p: RoadPoint) => { if (p.id !== sel && (await leave())) show(p); };
+  // Opened from its project. The points may still be loading, or have just changed.
+  useOpenItem("point", (id) => void (async () => {
+    if (id === live.current.sel && !send) return;
+    if (!(await leave())) return;
+    show(cur); setBullet(""); half.current = "";
+    setSend(false); setView("staff");
+    await load(id, true); // soft: text typed while it loads stays
+  })());
+  const pick = async (p: RoadPoint) => { if (p.id !== sel && (await leave())) { want.current = ""; show(p); } };
   const save = (x: Partial<Draft> = {}) => act({ action: "save", id: sel, version: ver, ...e, ...x }, undefined, x);
   const up = (x: Partial<Draft>) => setE((o) => (o ? { ...o, ...x } : o));
   /** Someone deleted the point I was writing in: put my text in a new one. */
-  const rescue = () => act({ action: "create", title: e?.title, from: e }, (id) => id);
+  const rescue = () => act({ action: "create", title: e?.title.trim() || "Recovered point", from: e && { ...e, title: e.title.trim() || "Recovered point" } }, (id) => id);
   const addBullet = () => { if (!bullet.trim() || !e) return; up({ bullets: [...e.bullets, { text: bullet.trim(), done: false }] }); setBullet(""); };
   const upload = async (files: File[]) => {
-    const at = sel;
-    for (const f of files) {
+    const at = sel, room = 6 - (e?.images.length ?? 0);
+    if (files.length > room) setToast([`A point can have 6 pictures. ${room ? `Only the first ${room} of these ${files.length} are added.` : "Remove one first."}`, false]);
+    for (const f of files.slice(0, Math.max(0, room))) {
       if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 10e6) { setToast([`${f.name}: PNG, JPG or WebP, up to 10 MB`, false]); continue; }
       setBusy(true);
       const r = await window.cn.hub.upload("505th_roadmap", f.name, f.type, new Uint8Array(await f.arrayBuffer())).catch(() => ({ error: "Upload failed" }) as { url?: string; error?: string });
@@ -101,8 +118,8 @@ export function Roadmap() {
   };
 
   if (!d) return <main className="grid min-w-0 flex-1 place-items-center p-6 text-center text-[14px] text-dim">{error ? <div><p className="text-bad">⚠ {error}</p><button type="button" onClick={() => void load()} className={`${btn} border-cyan text-cyan`}>Try again</button></div> : "Loading…"}</main>;
-  const note = toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 border bg-panel px-4 py-2 text-[13px] ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</div>;
-  if (send && d.boss) return <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Send roadmap update"><SendUpdate d={d} onBack={() => { setSend(false); setBack(true); }} onDone={(m, ok) => { setToast([m, ok]); void load(); }} />{note}</main>;
+  const note = toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 flex min-h-[44px] max-w-[90vw] -translate-x-1/2 items-center gap-3 border border-l-4 bg-panel px-5 py-3 text-[14px] font-bold ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}><span>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</span>{!toast[1] && <button type="button" onClick={() => setToast(null)} className="min-h-[34px] border border-white/25 px-3 text-[13px] font-normal text-white">Close</button>}</div>;
+  if (send && d.boss) return <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Send roadmap update"><SendUpdate d={d} note={hello} onBack={() => { setSend(false); setBack(true); }} onDone={(m, ok) => { setToast([m, ok]); void load(); }} />{note}</main>;
 
   const route = d.points.filter((p) => view === "staff" || p.list === "sup" || (p.list === "surprise" && p.tease));
   const classified = route.filter((p) => p.list === "surprise").length;
@@ -112,7 +129,7 @@ export function Roadmap() {
         <button type="button" disabled={busy} onClick={async () => { if (await leave()) void act({ action: "create" }, (id) => id); }} className={`${btn} border-cyan bg-cyan/10 text-cyan`}>＋ Add point</button>
         {d.boss && <button type="button" ref={(b) => { if (b && back) { b.focus(); setBack(false); } }} onClick={async () => { if (await leave()) { show(cur); setSend(true); } }} className={`${btn} border-gold bg-gold/20 text-[#f0d070]`}>Send update to supporters →</button>}</div>
       {error && <p role="alert" className="mb-0 mt-3 border-l-[3px] border-bad bg-bad/10 px-3 py-2 text-[13px] text-white">⚠ {error}</p>}
-      <div role="group" aria-label="See the roadmap as" className="my-4 flex flex-wrap items-center gap-2 text-[13.5px]"><span className="text-[#8d9aa9]">See it as</span>
+      <div role="group" aria-label="See the roadmap as" className="my-4 flex flex-wrap items-center gap-2 text-[13.5px]"><span className="text-[#aebdcc]">See it as</span>
         {([["staff", "Staff"], ["sup", "Supporter"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`${btn} ${view === k ? "border-cyan bg-cyan/15 text-white" : "border-white/20 text-dim"}`}>{l}</button>)}
         {view === "sup" && <span role="status" className="text-amber">{d.points.length - route.length} hidden from them, {classified} shown as CLASSIFIED</span>}</div>
       <section aria-label="Route" className="relative overflow-x-auto border border-cyan/25 bg-panel px-2.5 pb-4 pt-5">
@@ -122,8 +139,9 @@ export function Roadmap() {
             <span className="min-h-[18px] text-[12.5px] text-[#aeb9c4]">{t ? "Soon" : p.when}</span>
             <span aria-hidden="true" className="flex w-full items-center"><i className="h-[3px] flex-1" style={{ background: i === 0 ? "transparent" : started ? "#22e07a" : "#33424f" }} /><i className="h-[22px] w-[22px] rotate-45 border-[3px]" style={{ borderColor: c, background: started ? c : "#0b1016" }} /><i className="h-[3px] flex-1" style={{ background: i === route.length - 1 ? "transparent" : p.stage === "done" ? "#22e07a" : "#33424f" }} /></span>
             <b className="w-full break-words px-2 pt-1 font-head text-[16px] leading-tight text-white">{t ? "CLASSIFIED" : p.title}</b>
+            <span className="text-[13px]" style={{ color: c }}>{STAGE[p.stage][0]}</span>
             <span className="text-[12.5px]" style={{ color: LIST[p.list][1] }}>{view === "staff" ? LIST[p.list][0] : ""}{!t && p.pct !== null && p.stage !== "done" ? `${view === "staff" ? " · " : ""}${p.pct}%` : ""}</span>
-            <span className="sr-only">{STAGE[p.stage][0]}</span></button>; })}</div>
+            </button>; })}</div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 pt-3 text-[12.5px] text-[#aeb9c4]">{Object.values(STAGE).map(([l, c], i) => <span key={l}><span style={{ color: c }}>{i < 2 ? "◆" : "◇"}</span> {l}</span>)}</div>
       </section>
       {!cur && e && dirty && <div role="alert" className="mt-4 flex flex-col items-start gap-3 border border-amber bg-panel px-5 py-4 text-[14px] text-white"><b className="font-normal text-amber">Someone deleted &ldquo;{e.title}&rdquo; while you were writing.</b><span className="whitespace-pre-wrap break-words text-dim">{e.bullets.map((b) => `• ${b.text}`).join("\n")}</span>
@@ -138,12 +156,12 @@ export function Roadmap() {
           <div className="flex flex-wrap items-center gap-2 text-[13px] text-dim">Place in this stage
             <button type="button" disabled={busy || dirty} onClick={() => void act({ action: "move", id: sel, dir: "earlier" })} className={`${btn} border-white/20`}>← Earlier</button><button type="button" disabled={busy || dirty} onClick={() => void act({ action: "move", id: sel, dir: "later" })} className={`${btn} border-white/20`}>Later →</button></div>
           <div className="flex flex-col gap-2"><h2 className="m-0 font-head text-[17px] font-bold text-cyan">Pictures</h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5" onDragOver={(x) => x.preventDefault()} onDrop={(x) => { x.preventDefault(); void upload([...x.dataTransfer.files]); }}>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5" onDragOver={(x) => x.preventDefault()} onDrop={(x) => { x.preventDefault(); void upload([...x.dataTransfer.files]); }}>
               {e.images.map((u, i) => <figure key={u} className="relative m-0 aspect-[16/10] overflow-hidden border border-cyan/30 bg-[#10212c]"><img src={u} alt={`Picture ${i + 1} of ${e.title}`} className="h-full w-full object-cover" />
                 <figcaption className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-black/75 px-1.5 text-[12px]">{i === 0 ? <span className="flex-1 text-cyan">Cover</span> : <button type="button" onClick={() => up({ images: [u, ...e.images.filter((x) => x !== u)] })} className="min-h-[34px] flex-1 text-left text-white hover:underline">Make cover</button>}
                   <button type="button" aria-label={`Remove picture ${i + 1}`} onClick={() => up({ images: e.images.filter((x) => x !== u) })} className="min-h-[34px] px-2 text-bad hover:underline">Remove</button></figcaption></figure>)}
               {e.images.length < 6 && <label className="grid aspect-[16/10] cursor-pointer place-items-center border-2 border-dashed border-cyan/50 text-[14px] text-cyan focus-within:outline focus-within:outline-2 focus-within:outline-amber hover:bg-cyan/5">{busy ? "Please wait…" : "＋ Upload or drop"}<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} className="sr-only" onChange={(x) => { void upload([...(x.target.files ?? [])]); x.target.value = ""; }} /></label>}
-            </div><span className="text-[12.5px] text-dim">PNG, JPG or WebP, up to 10 MB each. The cover goes in the Discord post when the point is on the Supporters list.</span></div>
+            </div><span className="text-[13px] text-[#aebdcc]">PNG, JPG or WebP, up to 10 MB each. The cover goes in the Discord post when the point is on the Supporters list.</span></div>
           <div className="flex flex-col gap-2"><h2 className="m-0 font-head text-[17px] font-bold text-cyan">What is in it</h2>
             {e.bullets.map((b, i) => <div key={i} className="flex items-center gap-2 border border-white/[.08] bg-[#0e151c] pl-3"><label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-3 text-[14px] text-white"><input type="checkbox" checked={b.done} onChange={() => up({ bullets: e.bullets.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} className="h-5 w-5 accent-[#22e07a]" /><span className="min-w-0 break-words">{b.text}</span></label>
               <button type="button" aria-label={`Remove ${b.text}`} onClick={() => up({ bullets: e.bullets.filter((_, j) => j !== i) })} className="min-h-[44px] px-3 text-[13px] text-dim hover:text-bad">✕</button></div>)}
@@ -162,7 +180,7 @@ export function Roadmap() {
           {e.list === "surprise" && <div className="flex flex-col gap-3 border-t border-gold/40 pt-3.5">
             <label className={lbl}>Until the reveal, supporters see<select value={e.tease ? "yes" : "no"} onChange={(x) => up({ tease: x.target.value === "yes" })} className={fld}><option value="yes">A CLASSIFIED line, no name or picture</option><option value="no">Nothing at all</option></select></label>
             <label className={lbl}>Reveal date (empty = we reveal it ourselves)<input type="date" value={e.reveal} disabled={!d.boss} onChange={(x) => up({ reveal: x.target.value })} className={fld} style={{ colorScheme: "dark" }} /></label>
-            <p className="m-0 text-[12.5px] leading-relaxed text-[#b9b39f]">On that day (PST) it moves to Supporters by itself. Nothing is posted: Commander and Developer get an alert to send the update.</p>
+            <p className="m-0 text-[12.5px] leading-relaxed text-[#b9b39f]">It moves to Supporters automatically on this date (Pacific time). Nothing is posted: Commander and Developer get an alert to send the update.</p>
             {d.boss && <button type="button" disabled={busy} onClick={async () => { if (await askBox("REVEAL THIS POINT?\n\nIt moves to the Supporters list. They see it when you send the next update.", { go: "REVEAL" })) void save({ list: "sup", reveal: "" }); }} className={`${btn} ${gold}`}>Reveal now</button>}</div>}
           {!d.boss && <p className="m-0 text-[12.5px] text-[#b9b39f]">Only Commander and Developer can show points to supporters and send updates.</p>}
         </section></div>}
@@ -183,10 +201,10 @@ function Card({ e, ping }: { e: RoadEmbed; ping?: boolean }) {
 }
 
 const ORDER = ["now", "next", "later", "done"];
-function SendUpdate(p: { d: RoadData; onBack: () => void; onDone: (msg: string, ok: boolean) => void }) {
+function SendUpdate(p: { d: RoadData; note: { current: string }; onBack: () => void; onDone: (msg: string, ok: boolean) => void }) {
   const sup = p.d.points.filter((x) => x.list === "sup").sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage));
   const [ids, setIds] = useState(() => sup.filter((x) => x.post !== "sent").map((x) => x.id));
-  const [message, setMessage] = useState("Here is what we are building for the 505th. Thank you for your support!");
+  const [message, setMessage] = useState(p.note.current);
   const [o, setO] = useState({ post: true, ping: true, pin: true });
   const [pv, setPv] = useState<{ update?: RoadEmbed | null; pinned?: RoadEmbed | null; hash?: string } | null>(null);
   const [err, setErr] = useState("");
@@ -217,6 +235,7 @@ function SendUpdate(p: { d: RoadData; onBack: () => void; onDone: (msg: string, 
     const r = await window.cn.hub.roadmapAction({ action: "send", ...body, hash: pv?.hash }).catch(() => ({ error: "No answer from the app. Press Send again: it is never posted twice." }) as { error?: string; msg?: string; warn?: boolean });
     setBusy(false); setArmed(false);
     if (r.error) { setErr(r.error); p.onDone(r.error, false); return; }
+    p.note.current = HELLO;
     p.onDone(r.msg ?? "Sent", !r.warn); p.onBack();
   };
   const check = "flex min-h-[44px] cursor-pointer items-center gap-3 text-[14px] text-white";
@@ -230,18 +249,18 @@ function SendUpdate(p: { d: RoadData; onBack: () => void; onDone: (msg: string, 
           {sup.map((x) => <label key={x.id} className={`${check} border border-white/[.12] bg-panel px-3.5 py-1.5`}><input type="checkbox" className={box} checked={use.includes(x.id)} onChange={() => setIds(use.includes(x.id) ? use.filter((i) => i !== x.id) : [...use, x.id])} /><span className="min-w-0 flex-1 break-words">{x.title}{x.pct !== null && x.stage !== "done" ? `: ${x.pct}% done` : ""}</span><span className="text-[13px] text-dim">{x.post === "sent" ? "Already sent" : x.post === "changed" ? "Changed" : "New"}</span></label>)}
           {!sup.length && <p className="m-0 border border-white/10 bg-panel px-3.5 py-3 text-[14px] text-dim">No points are on the Supporters list yet.</p>}
           {hidden.s + hidden.t > 0 && <p className="m-0 border border-gold/60 bg-[#12100a] px-3.5 py-2.5 text-[13.5px] text-[#f0d070]">{hidden.s + hidden.t} can't be picked: {hidden.s} Surprise, {hidden.t} Staff only. Their names never go in a post.</p>}</div>
-        <label className="flex flex-col gap-1.5 text-[16px] text-white">Message<textarea rows={3} maxLength={1500} value={message} disabled={!o.post} onChange={(x) => setMessage(x.target.value)} className={fld} /></label>
+        <label className="flex flex-col gap-1.5 text-[16px] text-white">Message<textarea rows={3} maxLength={1500} value={message} disabled={!o.post} onChange={(x) => { p.note.current = x.target.value; setMessage(x.target.value); }} className={fld} /></label>
         <div className="flex flex-col"><h2 className="m-0 mb-1 text-[16px] font-normal text-white">Send to</h2>
           <label className={check}><input type="checkbox" className={box} checked={o.post} onChange={() => setO({ ...o, post: !o.post })} />New post in #patreon-net</label>
-          <label className={`${check} ${o.post ? "" : "opacity-50"}`}><input type="checkbox" className={box} disabled={!o.post} checked={o.post && o.ping} onChange={() => setO({ ...o, ping: !o.ping })} />Ping supporters (@Office of Naval Intelligence)</label>
+          <label className={`${check} border-l-[3px] border-amber bg-amber/10 px-3 ${o.post ? "" : "opacity-50"}`}><input type="checkbox" className={box} disabled={!o.post} checked={o.post && o.ping} onChange={() => setO({ ...o, ping: !o.ping })} />Ping all supporters (@Office of Naval Intelligence)</label>
           <label className={check}><input type="checkbox" className={box} checked={o.pin} onChange={() => setO({ ...o, pin: !o.pin })} />Update the pinned roadmap post</label></div>
         {err && <p role="alert" className="m-0 border-l-[3px] border-bad bg-bad/10 px-3 py-2 text-[13.5px] text-white">⚠ {err} <button type="button" onClick={() => setAgain((x) => x + 1)} className="text-cyan underline">New preview</button></p>}
-        <button type="button" disabled={busy || !pv || !!why} onClick={() => void send()} className={`${btn} min-h-[50px] text-[17px] ${gold}`}>{busy ? "Sending…" : why || (!pv ? "Making the preview…" : armed ? "Press again to send" : "Send update")}</button>
+        <button type="button" disabled={busy || !pv || !!why} onClick={() => void send()} className={`${btn} min-h-[50px] text-[17px] ${gold}`}>{busy ? "Sending…" : why || (!pv ? (err ? "Preview unavailable" : "Making the preview…") : armed ? "Press again to send" : "Send update")}</button>
       </section>
       <section aria-label="Discord preview" className="flex min-w-0 flex-[1_1_440px] flex-col gap-2">
         <h2 className="m-0 text-[16px] font-normal text-white">Discord preview</h2>
         {o.post && pv?.update && <><span className="text-[13px] text-dim">New post</span><Card e={pv.update} ping={o.ping} /></>}
         {o.pin && pv?.pinned && <><span className="mt-2 text-[13px] text-dim">Pinned post, the whole roadmap (no ping)</span><Card e={pv.pinned} /></>}
-        {!pv && <p className="m-0 bg-[#313338] p-5 text-[14px] text-[#b5bac1]">{err ? "No preview" : "Making the preview…"}</p>}
+        {!pv && <p className="m-0 bg-[#313338] p-5 text-[14px] text-[#b5bac1]">{err ? "Preview unavailable" : "Making the preview…"}</p>}
       </section></div></>;
 }

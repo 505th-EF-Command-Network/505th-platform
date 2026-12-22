@@ -73,6 +73,7 @@ export function roleIn(p: Project, uid: string): "owner" | "editor" | "viewer" |
   const m = p.members.find((x) => x.uid === uid);
   return !m ? null : m.status === "pending" ? "pending" : m.role;
 }
+const canSee = (r: string | null) => r === "owner" || r === "editor" || r === "viewer";
 const canEdit = (r: string | null) => r === "owner" || r === "editor";
 
 async function people() {
@@ -106,6 +107,12 @@ export async function listProjects(w: Who) {
     TerminalDoc.find({ parent: P, $or: [{ "data.ownerUid": w.uid }, { "data.privacy": "invite", "data.members.uid": w.uid }] }, { docId: 1, data: 1, updateTime: 1 }).lean(),
     people(),
   ]);
+  // "On the roadmap" box: only for staff with Roadmap access, only for projects they are in.
+  const road = can(w.role, w.access, "road"), at = new Map<string, { id: string; title: string; list: string; when: string }>();
+  if (road && docs.length) for (const r of await TerminalDoc.find({ parent: "roadmap", "data.proj": { $in: docs.map((d) => String(d.docId)) } }, { docId: 1, "data.title": 1, "data.list": 1, "data.when": 1, "data.proj": 1 }).lean()) {
+    const x = ((r as U).data ?? {}) as U;
+    at.set(String(x.proj), { id: String(r.docId), title: String(x.title ?? ""), list: String(x.list ?? "staff"), when: String(x.when ?? "") });
+  }
   const t = today();
   const out = [];
   for (const d of docs) {
@@ -120,11 +127,11 @@ export async function listProjects(w: Who) {
         if (!(await alert(x.assigneeUid, "project.overdue", String(d.docId), "⚠ Task overdue", `"${x.title}" in ${p.title} was due ${x.due}.`, x.id))) await mark(x, true); // not saved → try again next time
       }
     }
-    out.push({ id: String(d.docId), ...viewFor(p, w.uid), myRole: roleIn(p, w.uid), version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
+    out.push({ id: String(d.docId), ...viewFor(p, w.uid), myRole: roleIn(p, w.uid), road: canSee(roleIn(p, w.uid)) ? at.get(String(d.docId)) ?? null : null, version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
   }
   out.sort((a, b) => b.updatedAtISO.localeCompare(a.updatedAtISO));
   return {
-    me: w.uid, categories: CATS,
+    me: w.uid, categories: CATS, road,
     projects: out,
     people: ppl.map((u) => ({ uid: u.id, name: memberName(u), platoon: u.platoon || "", photo: photoOf(u) })).sort((a, b) => a.name.localeCompare(b.name)),
   };

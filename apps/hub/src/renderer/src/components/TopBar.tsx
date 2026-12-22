@@ -27,6 +27,14 @@ const ago = (v: unknown) => {
  * Loads on start, when Cortana says a service changed (net_status, max once a minute) and when opened. Needs "net" access.
  */
 const NC: Record<string, [string, string]> = { up: ["UP", "#22e07a"], slow: ["SLOW", "#f59e0b"], down: ["DOWN", "#ff4d4d"], stale: ["NO DATA", "#ff4d4d"], pending: ["WAITING", "#7d8a99"], paused: ["PAUSED", "#7d8a99"] };
+/** How full the database is (MongoDB free tier). Green, amber from 60 %, red from 80 %. */
+function Storage({ usedMb, capMb }: { usedMb: number; capMb: number }) {
+  const pct = Math.min(100, (usedMb / capMb) * 100), c = pct >= 80 ? "#ff4d4d" : pct >= 60 ? "#f59e0b" : "#22e07a";
+  return <div className="mt-1 border-t border-white/5 px-3.5 pb-1 pt-2.5 text-[12.5px] text-[#c6d0da]">
+    <div className="flex justify-between gap-2"><span>Database storage</span><span style={{ color: c }}>{usedMb.toFixed(1)} of {capMb} MB</span></div>
+    <span role="img" aria-label={`Database storage ${pct.toFixed(1)}% full`} className="mt-1.5 block h-[8px] bg-[#27343e]"><i className="block h-full" style={{ width: `${Math.max(1, pct)}%`, background: c }} /></span>
+    <div className="mt-1 text-[12px] text-[#aebdcc]">{pct < 1 ? "Less than 1" : Math.floor(pct)}% full{pct >= 80 ? ". Clean up soon: when it is full, nothing can be saved." : ""}</div></div>;
+}
 function NetLight() {
   const [d, setD] = useState<NetData | null>(null);
   const [open, setOpen] = useState(false);
@@ -64,6 +72,7 @@ function NetLight() {
               <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: c }} /><span className="min-w-0 flex-1 truncate text-[#c6d0da]">{m.name}</span>
               <span className="text-[10.5px] tracking-[1px]" style={{ color: c }}>{l}</span>
               <span className="w-[70px] text-right text-[10.5px] text-dim">{m.ms != null && m.status !== "down" ? `${m.ms} ms` : m.status === "down" && m.downSinceISO ? ago(m.downSinceISO) : "—"}</span></div>); })}
+          {d.storage && <Storage {...d.storage} />}
           <div className="mt-1 flex items-center border-t border-white/5 px-3.5 pt-2 text-[10.5px] text-dim">Live from Cortana
             <button type="button" disabled={busy} onClick={async () => { setBusy(true); await window.cn.hub.networkAction({ action: "check" }); setTimeout(() => { void load(); setBusy(false); }, 4000); }}
               className="ml-auto border border-cyan/40 px-2 py-0.5 text-[10px] tracking-[1px] text-cyan disabled:opacity-50">{busy ? "CHECKING…" : "↻ CHECK NOW"}</button></div>

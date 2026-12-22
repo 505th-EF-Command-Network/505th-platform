@@ -1,3 +1,11 @@
+505th Command Network v0.5.0
+- New Project Tracker: a list with the details next to it, or a board by status
+- "Needs you" at the top: your invites, and your tasks that are late or due in the next 3 days
+- Each project shows its point on the Roadmap, with a button to open it
+- Unfinished comments and tasks stay when you open another project
+- Bigger text and buttons, late tasks have a red edge
+- Database storage: how full it is, in the NET light at the top
+
 505th Command Network v0.4.29
 - New: Roadmap (Workspace) — points with pictures, bullet points, target and a linked project
 - Each point is on one list: Staff only, Surprise or Supporters

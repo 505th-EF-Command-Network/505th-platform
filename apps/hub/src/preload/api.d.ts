@@ -19,7 +19,7 @@ export interface WebPhoto { id: string; url: string; name: string; at: string }
 export interface WebData { pages: WebPage[]; content: Record<string, unknown>; library: WebPhoto[]; gallery: WebPhoto[] }
 export type NetBeat = [number, number, number];
 export interface NetMonitor { id: string; name: string; group: string; type: string; target: string; builtin: boolean; third: boolean; paused: boolean; muted: boolean; slowMs: number; status: "up" | "slow" | "down" | "paused" | "stale" | "pending"; ms: number | null; info: string; error: string; checkedAtISO: string; downSinceISO: string; certValidToISO: string; last: NetBeat[]; up24: number | null; up30: number | null; avg24: number | null }
-export interface NetData { canEdit: boolean; cortanaChecking: boolean; lastCheckISO: string; monitors: NetMonitor[] }
+export interface NetData { canEdit: boolean; cortanaChecking: boolean; lastCheckISO: string; monitors: NetMonitor[]; /** MongoDB free tier (missing from an older website). */ storage?: { usedMb: number; capMb: number } | null }
 export interface NetIncident { id: string; startedAtISO: string; endedAtISO: string; error: string; note: string }
 export interface NetDetail { points: NetBeat[]; uptime: number | null; avg: number | null; incidents: NetIncident[] }
 export type AppUser = { uid: string; name: string; role: string; deviceName: string; discordUsername: string; platoon: string; access: Record<string, boolean> };
@@ -145,8 +145,10 @@ export type ProjTask = { id: string; title: string; done: boolean; doneAtISO?: s
 export type Proj = { id: string; title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done"; deadline: string;
   privacy: "private" | "invite"; ownerUid: string; members: { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string; seenISO?: string; remindedISO?: string; joinedISO?: string }[];
   tasks: ProjTask[]; images: { url: string; name: string; by: string; atISO: string }[]; comments: { id: string; uid: string; text: string; atISO: string }[];
-  activity: { atISO: string; icon: string; text: string }[]; createdAtISO: string; updatedAtISO: string; myRole: "owner" | "editor" | "viewer" | "pending" | null };
-export type ProjData = { me: string; categories: string[]; projects: Proj[]; people: { uid: string; name: string; platoon: string; photo: string | null }[] };
+  activity: { atISO: string; icon: string; text: string }[]; createdAtISO: string; updatedAtISO: string; myRole: "owner" | "editor" | "viewer" | "pending" | null;
+  /** The roadmap point linked to this project (null = none, or no Roadmap access). */
+  road?: { id: string; title: string; list: string; when: string } | null };
+export type ProjData = { me: string; road?: boolean; categories: string[]; projects: Proj[]; people: { uid: string; name: string; platoon: string; photo: string | null }[] };
 export type MsgData = {
   me: string;
   convs: { id: string; participants: string[]; name: string | null; lastMessage: string; lastMessageAt: string; lastSenderUid: string; unread: number; pinned: boolean; muted: boolean; typing: string[] }[];

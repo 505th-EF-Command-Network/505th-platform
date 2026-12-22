@@ -43,7 +43,7 @@ export async function GET() {
     await m.connection.db!.admin().command({ ping: 1 });
     const ms = Date.now() - t;
     const st = await m.connection.db!.stats().catch(() => null);
-    out.db = { ok: true, ms, dataMb: st ? Math.round((st.dataSize / 1048576) * 10) / 10 : null, storageMb: st ? Math.round(((st.storageSize + (st.indexSize ?? 0)) / 1048576) * 10) / 10 : null };
+    out.db = { ok: true, ms, dataMb: st ? Math.round((st.dataSize / 1048576) * 10) / 10 : null, storageMb: st ? Math.round(((st.dataSize + (st.indexSize ?? 0)) / 1048576) * 10) / 10 : null };
     dbOk = true;
   } catch {
     out.db = { ok: false };

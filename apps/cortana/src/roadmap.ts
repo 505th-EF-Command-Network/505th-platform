@@ -48,10 +48,12 @@ async function post(job: { _id: string; data: { payload?: Record<string, unknown
 
   if (p.post) {
     let sent = step.sent ?? [];
-    // An earlier try may have reached Discord. That post has step.at as its time, so it can be found.
+    // An earlier try may have reached Discord. That post has step.at as its time, so it can be found: look in the messages from that moment on.
     if (!url && step.at) {
       if (!can.has(F.ReadMessageHistory)) throw new PermanentJobError("Look in #patreon-net if the update is there. Give Cortana Read Message History there, then send it again");
-      url = (await to.messages.fetch({ limit: 100 })).find((m) => m.author.id === client.user.id && Date.parse(m.embeds[0]?.timestamp ?? "") === step.at)?.url ?? "";
+      const near = await to.messages.fetch({ limit: 100, after: String((BigInt(step.at - 5 * 60_000) - 1420070400000n) << 22n) }); // a Discord id made from a time, 5 min early (clocks differ)
+      url = near.find((m) => m.author.id === client.user.id && Date.parse(m.embeds[0]?.timestamp ?? "") === step.at)?.url ?? "";
+      if (!url && near.size >= 100) throw new PermanentJobError("Look in #patreon-net if the update is there. If not, send it again"); // too busy to be sure
     }
     if (!url) {
       // Built from the live points right now, and only posted if it is the same as the preview.
