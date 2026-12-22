@@ -5,7 +5,7 @@ export type PushKind = "message" | "invite" | "tag" | "op" | "event" | "ticket" 
 export function kindOf(type: string, title: string, event = ""): PushKind {
   if (event === "project.invited" || event === "note.shared") return "invite";
   if (event === "project.mentioned") return "tag";
-  if (event.startsWith("project.")) return "project";
+  if (event.startsWith("project.") || event.startsWith("roadmap.")) return "project";
   const t = `${type} ${title}`.toLowerCase();
   if (type === "test") return "test";
   if (type === "staff_online") return "staff";
@@ -38,7 +38,8 @@ const LINK: Record<string, string> = { message: "/terminal#panel-msg2", invite: 
   bct: "/terminal#panel-register", project: "/terminal#panel-projects", rank: "/profile", note: "/terminal#panel-notes", net: "/terminal#panel-network", staff: "/terminal", test: "/profile?tab=phone" };
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Page to open when the phone alert is tapped: the exact project or note when we know it (read by nav-v2.js). */
-export function linkOf(kind: PushKind, n: { projectId?: unknown; noteId?: unknown }) {
+export function linkOf(kind: PushKind, n: { projectId?: unknown; noteId?: unknown; event?: unknown }) {
+  if (String(n.event ?? "").startsWith("roadmap.")) return "/terminal#panel-roadmap";
   if (ID.test(String(n.projectId ?? ""))) return `/terminal#panel-projects/${n.projectId}`;
   if (ID.test(String(n.noteId ?? ""))) return `/terminal#panel-notes/${n.noteId}`;
   return LINK[kind] ?? "/terminal";

@@ -31,6 +31,11 @@ export type AuthState =
   | { status: "offline"; error: string };
 export type MyStatus = { state: "online" | "dnd" | "invisible" | "offline"; note?: string; untilISO?: string | null };
 export type StaffRow = { uid: string; name: string; role: string; level: number; state: "online" | "dnd" | "offline"; page: string; tz?: string; where?: "hub" | "terminal" | "both" | ""; voice?: string; discord?: string; usage?: { weekMins: number; days: number; bars: number[]; lastISO: string } | null; lastSeenISO?: string; note: string; until: string | null; photo: string | null };
+/** Roadmap (website lib/roadmap/core.ts). list: staff · surprise · sup (supporters). post: new / changed / sent since the last update. */
+export type RoadPoint = { id: string; version: string; title: string; when: string; stage: "done" | "now" | "next" | "later"; list: "staff" | "surprise" | "sup"; bullets: { text: string; done: boolean }[]; images: string[]; proj: string; tease: boolean; reveal: string;
+  pct: number | null; projName: string; canDelete: boolean; updatedBy: string; updatedAtISO: string; post: "" | "new" | "changed" | "sent" };
+export type RoadData = { boss: boolean; today: string; projects: { id: string; title: string }[]; points: RoadPoint[] };
+export type RoadEmbed = { title: string; description: string; image: string };
 /** Alert Centre (website lib/alerts/core.ts). ask = needs an answer · you = for you · fyi = good to know, joined by kind. */
 export type AlertRow = { id: string; type: string; event: string; title: string; body: string; read: boolean; at: string; projectId: string; noteId: string; convId: string };
 export type AlertCentreData = { ask: { key: string; kind: "invite" | "ticket" | "bct"; title: string; body: string; at: string; projectId: string }[]; you: AlertRow[];
@@ -228,6 +233,8 @@ declare global {
         tickets(): Promise<TicketData | { error: string }>;
         ticketsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; msg?: string; error?: string }>;
         send(): Promise<SendData | { error: string }>;
+        roadmap(): Promise<RoadData | { error: string }>;
+        roadmapAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean; url?: string; version?: string; saved?: Partial<RoadPoint>; update?: RoadEmbed | null; pinned?: RoadEmbed | null; hash?: string }>;
         projects(): Promise<ProjData | { error: string }>;
         messages(conv?: string): Promise<MsgData | { error: string }>;
         messagesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string }>;

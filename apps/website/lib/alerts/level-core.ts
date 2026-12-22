@@ -14,7 +14,7 @@ export type AlertGroup = { key: string; title: string; at: string; items: AlertI
 export function kindOf(type: string, title: string, event = ""): Kind {
   if (event === "project.invited" || event === "note.shared") return "invite";
   if (event === "project.mentioned") return "tag";
-  if (event.startsWith("project.")) return "project";
+  if (event.startsWith("project.") || event.startsWith("roadmap.")) return "project";
   const t = `${type} ${title}`.toLowerCase();
   if (type === "test") return "test";
   if (type === "staff_online") return "staff";

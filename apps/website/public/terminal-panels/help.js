@@ -96,6 +96,7 @@ const H = {
       { sel: '#modlistV2 [data-x="post"]', h: "POST", p: "Cortana posts the added / removed lists, the full list and a preset file to download." },
     ] },
   "panel-projects": { g: "WORKSPACE", t: "Project Tracker", who: "Staff NCO+", key: "proj", s: "Staff projects and tasks." },
+  "panel-roadmap": { g: "WORKSPACE", t: "Roadmap", who: "Staff NCO+", key: "road", s: "What we are building. Pick a list for each point: Staff only, Surprise or Supporters. Commander and Developer send updates to #patreon-net." },
   "panel-notes": { g: "WORKSPACE", t: "Notes", who: "Staff NCO+", key: "notes", s: "Private or shared notes. Share with people or groups — they get a 🔔 alert." },
   "panel-website": { g: "WORKSPACE", t: "Website", who: "Staff NCO+", key: "web", s: "Edit the public website pages." },
   "panel-officers": { g: "SECURITY", t: "Officer Management", who: "Staff NCO+", key: "om", s: "Who can open which page — per person on top of their role." },

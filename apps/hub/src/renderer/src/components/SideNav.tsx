@@ -27,7 +27,7 @@ const GROUPS: Group[] = [
   { id: "discord", label: "CORTANA COMMAND", icon: "◈", links: [
     { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }, { id: "panel-modlist", label: "Modlist", icon: "📦", key: "set", app: true }] },
   { id: "workspace", label: "WORKSPACE", icon: "▦", links: [
-    { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true, count: "projects" }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true, count: "notes" }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
+    { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true, count: "projects" }, { id: "panel-roadmap", label: "Roadmap", icon: "◆", key: "road", app: true }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true, count: "notes" }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
     { id: "panel-media", label: "Gallery & Videos", icon: "▧", key: "media", app: true }] },
   { id: "status", label: "STATUS", icon: "◉", links: [
     { id: "panel-cmd-status", label: "Unit Status", icon: "◈", key: "cmd_status", app: true }, { id: "panel-recruit-source", label: "Recruitment Stats", icon: "▲", key: "rstat", app: true },

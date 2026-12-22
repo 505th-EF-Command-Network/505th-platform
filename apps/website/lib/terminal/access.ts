@@ -44,6 +44,7 @@ export const ACCESS: AccessItem[] = [
   { key: "modw", label: "Warn / Timeout", group: "DISCORD", min: 2.5 },
   { key: "modk", label: "Kick / Ban", group: "DISCORD", min: 3 },
   { key: "proj", label: "Projects", group: "WORKSPACE", min: 3 },
+  { key: "road", label: "Roadmap", group: "WORKSPACE", min: 3 },
   { key: "notes", label: "Notes", group: "WORKSPACE", min: 3 },
   { key: "web", label: "Website", group: "WORKSPACE", min: 3 },
   { key: "om", label: "Officer Management", group: "SECURITY", min: 3 },

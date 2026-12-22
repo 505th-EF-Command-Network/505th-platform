@@ -9,7 +9,7 @@ import { autoId } from "./util.ts";
 type U = Record<string, any>;
 const LABEL: Record<string, string> = { bct: "BCT Approvals", pers: "Personnel Files", roster: "Roster", oob: "Order of Battle", rstat: "Recruit Stats", promote: "Promote", att: "Attendance",
   lock: "Lock Attendance", aar: "AAR", media: "Gallery / Videos", tk: "Tickets", tkrep: "Report Tickets", ev: "Events", send: "Send Message", qu: "Quick Upload", info: "Info Posts",
-  modw: "Warn / Timeout", modk: "Kick / Ban", proj: "Projects", notes: "Notes", web: "Website", om: "Officer Management", net: "Network + Restart", audit: "Audit Log" };
+  modw: "Warn / Timeout", modk: "Kick / Ban", proj: "Projects", road: "Roadmap", notes: "Notes", web: "Website", om: "Officer Management", net: "Network + Restart", audit: "Audit Log" };
 
 async function tick() {
   const now = new Date();

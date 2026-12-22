@@ -15,6 +15,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { alertKind, applySettings, isKey, mergeSettings, quietNow } from "./settings";
 import { AwayBanner, Captions, CheatSheet, LockScreen } from "./components/Overlays";
 import { Alerts } from "./pages/Alerts";
+import { Roadmap } from "./pages/Roadmap";
 import { useNotifier } from "./useNotifier";
 import { InviteCard } from "./components/InviteCard";
 import type { AppSettings } from "../../preload/api";
@@ -241,6 +242,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-recruit-source" ? <Recruit />
           : pg === "panel-tickets" ? <Tickets me={data.me.role} />
           : pg === "panel-transmission" || pg === "panel-send" ? <Transmission access={data.me.access} />
+          : pg === "panel-roadmap" ? <Roadmap />
           : pg === "panel-projects" ? <Projects />
           : pg === "panel-msg2" ? <Messages me={data.me.role} active={pg === page && !locked} />
           : pg === "panel-hubaccess" ? <HubAccess />

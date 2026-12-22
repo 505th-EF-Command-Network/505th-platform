@@ -112,6 +112,8 @@ contextBridge.exposeInMainWorld("cn", {
     officersAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:officers-action", body),
     roles: () => ipcRenderer.invoke("hub:roles"),
     rolesAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:roles-action", body),
+    roadmap: () => ipcRenderer.invoke("hub:roadmap"),
+    roadmapAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:roadmap-action", body),
     projectsAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:projects-action", body),
     sendAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:send-action", body),
     overview: () => ipcRenderer.invoke("hub:overview"),

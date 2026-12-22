@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { FsError, getActor } from "@/lib/terminal/fs";
+import { can } from "@/lib/terminal/access";
 import { TERMINAL_CLEARANCE, clearanceOf } from "@505th/db";
 
 export const dynamic = "force-dynamic";
 
-const FOLDERS = new Set(["505th_gallery", "505th_aar", "505th_comms", "505th_msg", "505th_discord", "505th_projects", "505th_notes", "505th_sounds", "505th_events"]);
+const FOLDERS = new Set(["505th_gallery", "505th_aar", "505th_comms", "505th_msg", "505th_discord", "505th_projects", "505th_roadmap", "505th_notes", "505th_sounds", "505th_events"]);
 const json = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
     folder = String((await req.json())?.folder ?? "");
   } catch {}
   if (!FOLDERS.has(folder)) return json({ error: "Bad folder" }, 400);
+
+  if (folder === "505th_roadmap" && !can(actor.role, actor.access, "road")) return json({ error: "permission-denied" }, 403);
 
   const timestamp = Math.floor(Date.now() / 1000);
   const signature = createHash("sha1").update(`folder=${folder}&timestamp=${timestamp}${secret}`).digest("hex");

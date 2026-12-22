@@ -20,6 +20,7 @@ import { uidAllowed } from "./access.ts";
 import { onDbChange, startLive } from "./live.ts";
 import { cortanaSettings } from "./util.ts";
 import { onMemberUpdate, onUserDocChange, startRoleSync } from "./rolesync.ts";
+import { startRoadmap } from "./roadmap.ts";
 import { startMessages } from "./messages.ts";
 import { startQuickUpload } from "./quick-upload.ts";
 import { handleInfoButton, handleInfoMenu, startInfoPosts } from "./info-posts.ts";
@@ -80,6 +81,7 @@ client.once(Events.ClientReady, async (ready) => {
   await registerCommands().catch((e) => log.error("Command registration failed", e));
   registerJob("sync.now", async (j, c) => (await syncGuild(c, String(j.data.payload?.byName || "Staff").slice(0, 60)), { at: new Date().toISOString() })); // Cortana Setup "RE-SYNC"
   startMessages();
+  startRoadmap(); // 🗺 roadmap updates + pinned post in #patreon-net, reveal dates
   startQuickUpload();
   startInfoPosts(ready);
   startTickets(ready);

@@ -27,6 +27,7 @@ async function load() {
 }
 /** Which page an alert opens (null = only mark it as read). */
 function target(a) {
+  if (a.event?.startsWith("roadmap.")) return () => window.showPanel?.("panel-roadmap");
   if (a.projectId) return () => window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "project", id: a.projectId } }));
   if (a.noteId) return () => window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "note", id: a.noteId } }));
   const k = kindOf(a.type, a.title, a.event);

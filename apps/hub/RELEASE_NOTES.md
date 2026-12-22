@@ -1,3 +1,8 @@
+505th Command Network v0.4.29
+- New: Roadmap (Workspace) — points with pictures, bullet points, target and a linked project
+- Each point is on one list: Staff only, Surprise or Supporters
+- Commander and Developer: reveal a surprise, and send an update to #patreon-net with a preview first
+
 505th Command Network v0.4.28
 - New: Alert Centre (🔔 → Open Alert Centre) — Needs an answer, For you, Good to know, plus your earlier alerts
 - Choose where each level reaches you: pop-up, flash or phone, all in one place

@@ -128,7 +128,7 @@ export const isKey = (e: KeyboardEvent, id: ShortcutId) => !current.keysOff.incl
 export function alertKind(a: Summary["alerts"][number]): NotifyEvent {
   if (a.event === "project.invited" || a.event === "note.shared") return "invite";
   if (a.event === "project.mentioned") return "tag";
-  if (a.event?.startsWith("project.")) return "project";
+  if (a.event?.startsWith("project.") || a.event?.startsWith("roadmap.")) return "project";
   const t = `${a.type} ${a.title}`.toLowerCase();
   if (a.type === "staff_online") return "staff";
   if (/tagged|mention/.test(t)) return "tag";

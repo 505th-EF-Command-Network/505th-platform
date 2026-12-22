@@ -251,6 +251,7 @@ function build() {
     const a = alerts.find((x) => x.id === it.dataset.id);
     if (a && !a.read) { a.read = true; renderAlerts(); window.__noteShares = alerts.filter((x) => !x.read && x.event === "note.shared").length; window.__bellUnread = alerts.filter((x) => !x.read && x.type !== "message").length; window.dispatchEvent(new CustomEvent("bell:unread", { detail: window.__bellUnread })); updateDoc(doc(db, "notifications", uid, "items", a.id), { read: true }).catch(() => {}); }
     if (a?.type === "note" && a.noteId) { closeAll(); window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "note", id: a.noteId } })); }
+    if (a?.event?.startsWith("roadmap.")) { closeAll(); window.showPanel?.("panel-roadmap"); }
     if (a?.projectId) { closeAll(); window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "project", id: a.projectId } })); }
     if (a?.type === "message") { closeAll(); window.openMessagesV2 ? window.openMessagesV2(a.convId) : window.toggleMsgPanel?.(); }
   };

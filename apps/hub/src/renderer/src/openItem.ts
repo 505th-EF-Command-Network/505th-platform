@@ -23,6 +23,7 @@ export function useOpenItem(kind: Kind, cb: (id: string) => void) {
 
 /** Which page an alert belongs to. null = nothing to open (it is only marked as read). */
 export function alertPage(a: Alert): string | null {
+  if (a.event?.startsWith("roadmap.")) return "panel-roadmap";
   if (a.projectId) return "panel-projects";
   if (a.noteId) return "panel-notes";
   switch (alertKind(a)) {

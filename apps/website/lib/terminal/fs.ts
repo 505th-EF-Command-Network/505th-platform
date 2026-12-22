@@ -185,6 +185,7 @@ export async function runOp(actor: Who, raw: Op): Promise<unknown> {
       // Jobs for Cortana: add-only, and the server stamps WHO asked (Cortana checks their access).
       if (t.top === "bot_jobs") {
         if (raw.op !== "add") throw new FsError("permission-denied", "Jobs can only be added");
+        if (String(data.type ?? "").startsWith("roadmap.")) throw new FsError("permission-denied", "Roadmap updates are sent from the Roadmap page");
         data.requestedBy = actor.uid;
         data.status = "pending";
         data.attempts = 0;

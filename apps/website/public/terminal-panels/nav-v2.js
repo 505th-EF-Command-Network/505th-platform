@@ -18,7 +18,7 @@ const PANEL_KEYS = {
   "panel-discord": "set", "panel-webhooks": "set", "panel-discord-tracking": "set",
   // new pages
   "panel-tickets": "tk", "panel-events": "ev", "panel-send": "send", "panel-quick": "qu", "panel-info": "info", "panel-mod": "modw",
-  "panel-projects": "proj", "panel-notes": "notes",
+  "panel-projects": "proj", "panel-roadmap": "road", "panel-notes": "notes",
   "panel-officers": "om", "panel-network": "net", "panel-hubaccess": "hubacc",
   "panel-bot": "bot", "panel-overall": "ovr", "panel-lockdown": "modk", "panel-cortana-status": "set", "panel-discord-sync": "set",
   "panel-auditv2": "audit", "panel-website": "web",
@@ -41,7 +41,7 @@ const GROUPS = [
   { id: "nav-discord", icon: "&#9672;", label: "CORTANA COMMAND", tip: "Posts in Discord, done by Cortana.", links: [
     ["panel-send", "&#128225; Transmission"], ["panel-info", "&#128204; Info Posts"], ["panel-modlist", "&#128230; Modlist"]] },
   { id: "nav-workspace", icon: "&#9636;", label: "WORKSPACE", tip: "Staff projects, shared notes, the public website pages and the gallery.", links: [
-    ["panel-projects", "&#9783; Project Tracker"], ["panel-notes", "&#9998; Notes"], ["panel-website", "&#8962; Website"], ["move", "panel-comms-library"], ["move", "panel-gallery"], ["move", "panel-videos"]] },
+    ["panel-projects", "&#9783; Project Tracker"], ["panel-roadmap", "&#9670; Roadmap"], ["panel-notes", "&#9998; Notes"], ["panel-website", "&#8962; Website"], ["move", "panel-comms-library"], ["move", "panel-gallery"], ["move", "panel-videos"]] },
   { id: "nav-status", icon: "&#9673;", label: "STATUS", tip: "What the unit is doing, recruitment numbers and the health of every service.", links: [
     ["panel-cmd-status", "&#9672; Unit Status"], ["move", "panel-recruit-source"], ["panel-cmd-sitrep", "&#9993; SITREP"], ["panel-overall", "&#9679; Overall Status"]] },
   { id: "nav-command", icon: "&#9733;", label: "COMMAND CENTRE", tip: "Running the unit. Commander / Developer, plus anyone the Commander gives Command Access.", cls: "cmdg", links: [
@@ -133,7 +133,7 @@ function buildMenu() {
 function buildPanels() {
   const main = document.querySelector(".main-content");
   if (!main) return;
-  for (const id of ["panel-alerts", "panel-tickets", "panel-events", "panel-send", "panel-quick", "panel-info", "panel-mod", "panel-projects", "panel-notes", "panel-officers", "panel-network",
+  for (const id of ["panel-alerts", "panel-tickets", "panel-events", "panel-send", "panel-quick", "panel-info", "panel-mod", "panel-projects", "panel-roadmap", "panel-notes", "panel-officers", "panel-network",
     "panel-bot", "panel-overall", "panel-auditv2", "panel-website", "panel-cmd-home", "panel-cmd-access", "panel-hubaccess", "panel-cmd-status", "panel-cmd-sitrep", "panel-cmd-staff", "panel-cmd-promote", "panel-cmd-suspend", "panel-cmd-settings", "panel-cmd-cortana", "panel-modlist", "panel-cmd-rolesync", "panel-help", "panel-lockdown", "panel-cortana-status", "panel-discord-sync"]) {
     if (document.getElementById(id)) continue;
     const p = document.createElement("div");

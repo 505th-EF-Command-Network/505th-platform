@@ -47,3 +47,10 @@ export async function uidAllowed(uid: unknown, key: string): Promise<{ ok: boole
   await loadRoles();
   return { ok: can(String(d.role ?? ""), withGrants(d.access, d.cmdGrant), key), name };
 }
+
+/** Commander or Developer by role (not by lent access), and not suspended. */
+export async function uidIsBoss(uid: unknown): Promise<boolean> {
+  if (typeof uid !== "string" || !uid) return false;
+  const d = (await TerminalDoc.findById(`users/${uid}`, { "data.role": 1, "data.suspended": 1 }).lean())?.data as Record<string, any> | undefined;
+  return !!d && d.suspended !== true && ["commander", "developer"].includes(String(d.role ?? ""));
+}

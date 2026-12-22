@@ -9,6 +9,7 @@ fetch("/api/me/push", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null
 
 export function kindOf(type, title, event = "") {
   if (event === "project.invited" || event === "note.shared") return "invite";
+  if (event.startsWith("roadmap.")) return "project";
   const t = `${type} ${title}`.toLowerCase();
   if (type === "staff_online") return "staff";
   if (/tagged|mention/.test(t)) return "tag";
