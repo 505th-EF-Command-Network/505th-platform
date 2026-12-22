@@ -31,6 +31,7 @@ export type AuthState =
   | { status: "offline"; error: string };
 export type MyStatus = { state: "online" | "dnd" | "invisible" | "offline"; note?: string; untilISO?: string | null };
 export type StaffRow = { uid: string; name: string; role: string; level: number; state: "online" | "dnd" | "offline"; page: string; tz?: string; where?: "hub" | "terminal" | "both" | ""; voice?: string; discord?: string; usage?: { weekMins: number; days: number; bars: number[]; lastISO: string } | null; lastSeenISO?: string; note: string; until: string | null; photo: string | null };
+export type InviteItem = { id: string; title: string; category: string; by: string; role: "editor" | "viewer"; message: string; atISO: string; remindedISO: string };
 export type Summary = {
   me: { uid: string; name: string; role: string; rank: string; platoon: string; attendance: number; pt: number; opsAttended: number; opsEligible: number; status: MyStatus; access: Record<string, boolean> };
   ops: { id: string; title: string; startAtISO: string; opType: string; signedUp: number; mine: string | null; myChoice: string | null; myWaiting: boolean; open: boolean; linked: boolean;
@@ -39,6 +40,8 @@ export type Summary = {
   alerts: { id: string; type: string; title: string; body: string; read: boolean; at: unknown; event?: string; projectId?: string; noteId?: string }[];
   /** Side menu numbers: unanswered project invites, notes newly shared with you. */
   counts?: { projects: number; notes: number };
+  /** Invites waiting for your answer (invite card). */
+  invites?: InviteItem[];
   staff: StaffRow[];
   system: { cortana: { online: boolean; pingMs: number | null }; website: boolean };
   at: string;
@@ -131,7 +134,7 @@ export type SendData = { channels: { id: string; name: string; parentName: strin
   emojis: { id: string; name: string; animated: boolean; url: string }[]; members: { discordId: string; name: string }[]; gallery: { id: string; url: string; name: string }[]; sent: SentMsg[] };
 export type ProjTask = { id: string; title: string; done: boolean; doneAtISO?: string | null; assigneeUid: string; due: string; priority: "high" | "med" | "low"; parent: string | null; createdBy: string };
 export type Proj = { id: string; title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done"; deadline: string;
-  privacy: "private" | "invite"; ownerUid: string; members: { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string }[];
+  privacy: "private" | "invite"; ownerUid: string; members: { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string; seenISO?: string; remindedISO?: string; joinedISO?: string }[];
   tasks: ProjTask[]; images: { url: string; name: string; by: string; atISO: string }[]; comments: { id: string; uid: string; text: string; atISO: string }[];
   activity: { atISO: string; icon: string; text: string }[]; createdAtISO: string; updatedAtISO: string; myRole: "owner" | "editor" | "viewer" | "pending" | null };
 export type ProjData = { me: string; categories: string[]; projects: Proj[]; people: { uid: string; name: string; platoon: string; photo: string | null }[] };

@@ -15,6 +15,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { alertKind, applySettings, isKey, mergeSettings, quietNow } from "./settings";
 import { AwayBanner, Captions, CheatSheet, LockScreen } from "./components/Overlays";
 import { useNotifier } from "./useNotifier";
+import { InviteCard } from "./components/InviteCard";
 import type { AppSettings } from "../../preload/api";
 import { History } from "./pages/History";
 import { Media } from "./pages/Media";
@@ -266,6 +267,7 @@ function Shell({ net }: { net: NetState }) {
           </div>))}
       </div>
       <ConfirmHost />
+      {policyOk && settings && <Guard label="Invite card" small><InviteCard locked={locked} invites={data.invites ?? []} quiet={() => quietNow(setRef.current ?? settings) || data.me.status.state === "dnd"} onPage={setPage} onWarn={setToast} /></Guard>}
       <Captions />
       {cheat && settings && <CheatSheet s={settings} onClose={() => setCheat(false)} />}
       {locked && settings?.security.pinHash && <LockScreen pinHash={settings.security.pinHash} name={data.me.name} onUnlock={() => setLocked(false)} onSignOut={() => { setLocked(false); void window.cn.auth.logout(); }} />}

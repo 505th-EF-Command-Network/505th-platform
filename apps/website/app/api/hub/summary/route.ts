@@ -1,7 +1,7 @@
 import { HubSession, Member, TerminalDoc } from "@505th/db";
 import { staffUsage } from "@/lib/hub/staff-usage";
 import { getHubActor, hubJson } from "@/lib/hub/auth";
-import { countInvites } from "@/lib/projects/core";
+import { listInvites } from "@/lib/projects/core";
 import { effectiveAccess, hasTerminal, roleLevel } from "@/lib/terminal/access";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export async function GET(req: Request) {
     TerminalDoc.find({ ...inbox, "data.read": { $ne: true } }, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).limit(100).lean(),
     // Unread invites on their own, so 100+ other unread alerts can't push them out.
     TerminalDoc.find({ ...inbox, "data.read": { $ne: true }, "data.event": { $in: ["project.invited", "note.shared"] } }, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).lean(),
-    countInvites(a),
+    listInvites(a),
     TerminalDoc.findById("bot_status/cortana", { data: 1 }).lean(),
     TerminalDoc.findById("bot_status/discord_live", { data: 1 }).lean(),
     TerminalDoc.findById("bot_status/staff_presence", { data: 1 }).lean(),
@@ -126,8 +126,10 @@ export async function GET(req: Request) {
     ops,
     alerts: alerts.map((n) => { const d = (n.data ?? {}) as U; return { id: n.docId, type: d.type || "", title: d.title || "", body: d.body || "", read: !!d.read, at: d.createdAt ?? null,
       event: d.event || "", projectId: d.projectId || "", noteId: d.noteId || "" }; }),
+    /** Invites waiting for your answer → the invite card. */
+    invites,
     /** Numbers in the side menu. */
-    counts: { projects: invites, notes: noteShares },
+    counts: { projects: invites.length, notes: noteShares },
     staff,
     system: { cortana: { online: cortanaOnline, pingMs: b.pingMs ?? null }, website: true },
     at: new Date().toISOString(),

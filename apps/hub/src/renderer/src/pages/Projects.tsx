@@ -251,9 +251,11 @@ function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: (b: Record<string
           <div className="mb-3 text-center text-[10px] tracking-[2px] text-dim">DONE · FROM TASKS</div>
           <H t="TEAM" s={owner ? <button type="button" onClick={p.onInvite} className="hover:text-cyan">👥 INVITE</button> : String(team.length)} />
           {[{ uid: x.ownerUid, role: "owner" as const, status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role; const mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
-            return <div key={m.uid} className={`flex items-center gap-2.5 py-1.5 ${m.status === "pending" ? "opacity-60" : ""}`}><p.Av uid={m.uid} s={30} />
-              <div className="min-w-0 flex-1 text-[12.5px] text-white"><span className="block truncate">{p.name(m.uid)}</span><small className="block text-[10px] text-dim">{m.status === "pending" ? "invite sent · waiting" : r === "viewer" ? "read only" : `${mine.length} tasks · ${mine.filter((k) => k.done).length} done`}</small></div>
-              {owner && m.uid !== x.ownerUid ? <select value={m.status === "pending" ? "x" : m.role} aria-label={`Role for ${p.name(m.uid)}`} onChange={async (e) => {
+            return <div key={m.uid} className={`flex gap-2.5 py-1.5 ${m.status === "pending" && owner ? "flex-wrap items-start" : "items-center"} ${m.status === "pending" && !owner ? "opacity-60" : ""}`}><p.Av uid={m.uid} s={30} />
+              <div className="min-w-0 flex-1 text-[12.5px] text-white"><span className="block truncate">{p.name(m.uid)}</span><small className="block text-[10px] text-dim">{m.status === "pending" ? (owner ? inviteText(m as Proj["members"][number]) : "invited · no answer yet") : r === "viewer" ? `${joined(m)}read only` : `${joined(m)}${mine.length} tasks · ${mine.filter((k) => k.done).length} done`}</small></div>
+              {owner && m.status === "pending" ? <InviteState m={m as Proj["members"][number]} name={p.name(m.uid)} priv={x.privacy === "private"} busy={p.busy} onRemind={() => void p.run({ action: "invite.remind", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO })}
+                  onCancel={async () => { if (await askBox(`CANCEL THE INVITE?\n\n${p.name(m.uid)} can no longer join ${x.title} with this invite.`, { cancel: "KEEP IT" })) void p.run({ action: "invite.cancel", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO }); }} />
+                : owner && m.uid !== x.ownerUid ? <select value={m.status === "pending" ? "x" : m.role} aria-label={`Role for ${p.name(m.uid)}`} onChange={async (e) => {
                   const v = e.target.value; if (v === "remove") { if (await askBox(`REMOVE ${p.name(m.uid).toUpperCase()}?\n\nThey lose access to ${x.title}. Their tasks become unassigned.`)) void p.run({ action: "member", id: x.id, uid: m.uid, remove: true }); }
                   else if (v === "owner") { if (await askBox(`HAND OVER OWNERSHIP?\n\n${p.name(m.uid)} becomes the owner of ${x.title}. You become an editor.`)) void p.run({ action: "transfer", id: x.id, uid: m.uid }); }
                   else void p.run({ action: "member", id: x.id, uid: m.uid, role: v }); }}
@@ -269,6 +271,23 @@ function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: (b: Record<string
       </div>
     </div>
   </>;
+}
+
+/** "Joined 2 h ago · " for the first week. */
+const joined = (m: object) => { const at = (m as { joinedISO?: string }).joinedISO; return at && Date.now() - Date.parse(at) < 7 * 864e5 ? `Joined ${ago(at)} ago · `.replace("now ago", "just now") : ""; };
+const inviteText = (m: Proj["members"][number]) => (m.seenISO ? `Seen ${ago(m.seenISO)} ago, no answer yet` : `Sent ${ago(m.atISO)} ago, not seen yet`).replace("now ago", "just now");
+/** Owner's view of an unanswered invite: Sent → Seen → Joined, remind (once an hour, the server checks too), cancel. */
+function InviteState(p: { m: Proj["members"][number]; name: string; priv: boolean; busy: boolean; onRemind: () => void; onCancel: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
+  const last = Math.max(Date.parse(p.m.atISO) || 0, Date.parse(p.m.remindedISO ?? "") || 0);
+  const wait = Math.max(0, Math.ceil((last + 3_600_000 - Date.now()) / 60_000));
+  const steps: [string, boolean][] = [["Sent", true], ["Seen", !!p.m.seenISO], ["Joined", false]];
+  const b = "border px-2.5 py-1.5 text-[11px] disabled:opacity-45";
+  return <div className="w-full">
+    <div className="grid grid-cols-3 gap-1.5" role="img" aria-label={`${p.name}: ${p.m.seenISO ? "seen, not joined yet" : "sent, not seen yet"}`}>{steps.map(([l, on]) => <span key={l} className={`text-[11px] ${on ? "text-white" : "text-dim"}`}><i className={`mb-1 block h-[5px] ${on ? "bg-cyan" : "bg-white/10"}`} />{l}</span>)}</div>
+    <div className="mt-2 flex flex-wrap gap-1.5"><button type="button" disabled={p.busy || p.priv || wait > 0} onClick={p.onRemind} className={`${b} border-cyan text-cyan`}>{p.priv ? "Project is private" : wait ? `Remind in ${wait} min` : "Remind"}</button>
+      <button type="button" disabled={p.busy} onClick={p.onCancel} className={`${b} border-white/25 text-white`}>Cancel invite</button></div></div>;
 }
 
 const H = ({ t, s }: { t: string; s?: React.ReactNode }) => <div className="mb-2 mt-4 flex items-center justify-between font-head text-[13px] font-bold tracking-[3px] text-cyan first:mt-0">{t}{s != null && <small className="font-sans text-[10px] font-normal tracking-[1px] text-dim">{s}</small>}</div>;

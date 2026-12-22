@@ -1,3 +1,8 @@
+505th Command Network v0.4.27
+- New: project invites pop up in the middle of the screen, with Accept, Later and Decline
+- The card waits while you type, have a form open, or have Do not disturb on
+- Project owners see if an invite was seen (Sent → Seen → Joined), and can remind or cancel
+
 505th Command Network v0.4.26
 - Clicking an alert (🔔 list, Dashboard or pop-up) now opens the exact project or note
 - Invites have their own switch in Notifications & Sounds, and the Hub reminds you once at start if an invite is waiting

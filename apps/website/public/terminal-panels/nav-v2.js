@@ -236,7 +236,9 @@ function counts() {
   cntT = setTimeout(async () => {
     if (!me?.access.proj || document.hidden) return;
     const r = await fetch("/api/terminal/projects?count=1", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    if (r) badge("panel-projects", r.invites || 0);
+    if (!r) return;
+    badge("panel-projects", r.invites || 0);
+    window.dispatchEvent(new CustomEvent("invites:list", { detail: r.list || [] })); // → invite-card.js
   }, 800);
 }
 
@@ -272,6 +274,7 @@ onReady(() => {
   loadAccess();
   addEventListener("bell:unread", counts);
   addEventListener("ws:counts", counts);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && me) counts(); });
   addEventListener("hashchange", openHash);
   // The original page applies its own role visibility after sign-in; re-apply ours after it.
   addEventListener("terminal:ready", () => {

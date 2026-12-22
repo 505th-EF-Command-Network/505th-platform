@@ -38,6 +38,13 @@ export function alertPage(a: Alert): string | null {
   }
 }
 
+/** Open one project by its id (e.g. an invite was accepted). */
+export function openProject(id: string, onPage: (id: string) => void) {
+  waiting.project = id;
+  onPage("panel-projects");
+  dispatchEvent(new Event("hub:item"));
+}
+
 /** Alert clicked → open its page and the exact item. */
 export function openAlert(a: Alert, onPage: (id: string) => void) {
   const pg = alertPage(a);

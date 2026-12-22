@@ -21,6 +21,14 @@ const ini = (n) => (String(n).replace(/^[A-Za-z0-9]+\.\s*/, "").replace(/["“�
 const name = (uid) => D?.people.find((x) => x.uid === uid)?.name || "Unknown";
 const col = (uid) => COLS[[...String(uid)].reduce((s, c) => s + c.charCodeAt(0), 0) % COLS.length];
 const av = (uid, s = 24) => `<i class="av" title="${esc(name(uid))}" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.36)}px;background:${col(uid)}">${esc(ini(name(uid)))}</i>`;
+const joined = (m) => (m.joinedISO && Date.now() - Date.parse(m.joinedISO) < 7 * 864e5 ? `Joined ${ago(m.joinedISO)} ago · `.replace("now ago", "just now") : "");
+const inviteText = (m) => (m.seenISO ? `Seen ${ago(m.seenISO)} ago, no answer yet` : `Sent ${ago(m.atISO)} ago, not seen yet`).replace("now ago", "just now");
+/** Owner's view of an unanswered invite: Sent → Seen → Joined, remind (once an hour, the server checks too), cancel. */
+const inviteState = (m, priv) => {
+  const last = Math.max(Date.parse(m.atISO) || 0, Date.parse(m.remindedISO || "") || 0), wait = Math.max(0, Math.ceil((last + 3600000 - Date.now()) / 60000));
+  return `<div class="ivs"><div class="ivb" role="img" aria-label="${m.seenISO ? "Seen, not joined yet" : "Sent, not seen yet"}">${[["Sent", 1], ["Seen", m.seenISO], ["Joined", 0]].map(([l, on]) => `<span class="${on ? "on" : ""}"><i></i>${l}</span>`).join("")}</div>
+    <button class="b cy" data-x="remind" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}" ${wait || priv ? "disabled" : ""}>${priv ? "PROJECT IS PRIVATE" : wait ? `REMIND IN ${wait} MIN` : "REMIND"}</button> <button class="b" data-x="cancelinv" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}">CANCEL INVITE</button></div>`;
+};
 const pct = (p) => { const t = p.tasks.filter((x) => !x.parent); return t.length ? Math.round((t.filter((x) => x.done).length / t.length) * 100) : p.status === "done" ? 100 : 0; };
 const bg = (p) => (p.cover ? `url('${esc(p.cover)}') center/cover` : "linear-gradient(135deg,#0b3a52,#071a26)");
 const cur = () => D?.projects.find((p) => p.id === open && p.myRole !== "pending"); // an invite must be accepted first
@@ -113,8 +121,8 @@ function detail(x) {
     <div class="ring" style="background:conic-gradient(#22e07a 0 ${pc}%,rgba(255,255,255,.05) 0)"><div>${pc}%</div></div><div class="rl">DONE · FROM TASKS</div>
     ${H("TEAM", owner ? '<button class="lk" data-x="invite">👥 INVITE</button>' : String(team.length))}
     ${[{ uid: x.ownerUid, role: "owner", status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role, mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
-      return `<div class="mem ${m.status === "pending" ? "pend" : ""}">${av(m.uid, 30)}<div><span>${esc(name(m.uid))}</span><small>${m.status === "pending" ? "invite sent · waiting" : r === "viewer" ? "read + comment" : `${mine.length} tasks · ${mine.filter((k) => k.done).length} done`}</small></div>
-        ${owner && m.uid !== x.ownerUid ? `<select class="rs" data-x="role" data-u="${m.uid}" style="color:${ROLE[r][1]};border-color:${ROLE[r][1]}66" aria-label="Role for ${esc(name(m.uid))}">${m.status === "pending" ? '<option value="x">PENDING</option>' : `<option value="editor" ${m.role === "editor" ? "selected" : ""}>EDITOR</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>VIEWER</option><option value="owner">★ MAKE OWNER</option>`}<option value="remove">✕ REMOVE</option></select>`
+      return `<div class="mem ${m.status === "pending" ? (owner ? "own" : "pend") : ""}">${av(m.uid, 30)}<div><span>${esc(name(m.uid))}</span><small>${m.status === "pending" ? (owner ? inviteText(m) : "invited · no answer yet") : r === "viewer" ? `${joined(m)}read + comment` : `${joined(m)}${mine.length} tasks · ${mine.filter((k) => k.done).length} done`}</small></div>
+        ${owner && m.status === "pending" ? inviteState(m, x.privacy === "private") : owner && m.uid !== x.ownerUid ? `<select class="rs" data-x="role" data-u="${m.uid}" style="color:${ROLE[r][1]};border-color:${ROLE[r][1]}66" aria-label="Role for ${esc(name(m.uid))}">${m.status === "pending" ? '<option value="x">PENDING</option>' : `<option value="editor" ${m.role === "editor" ? "selected" : ""}>EDITOR</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>VIEWER</option><option value="owner">★ MAKE OWNER</option>`}<option value="remove">✕ REMOVE</option></select>`
           : `<span class="rb" style="color:${ROLE[r][1]};border-color:${ROLE[r][1]}66">${ROLE[r][0]}</span>`}</div>`; }).join("")}
     ${H("DETAILS")}${[["Category", x.category], ["Privacy", x.privacy === "private" ? "🔒 Private" : "👥 Invite only"], ["Your role", ROLE[role || "viewer"][0]], ["Updated", ago(x.updatedAtISO) + " ago"]].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}
     ${H("ACTIVITY")}${[...x.activity].reverse().slice(0, 12).map((a) => `<div class="fd"><i>${esc(a.icon)}</i><span>${esc(a.text)}</span><small>${ago(a.atISO)}</small></div>`).join("")}
@@ -242,6 +250,12 @@ function bind() {
     if (x === "delcm") return run({ action: "comment.delete", id: p.id, commentId: el.dataset.c }, true);
     if (x === "post") { const t = root.querySelector("#pjC").value.trim(); if (!t) return;
       const r = await run({ action: "comment", id: p.id, text: t, mentions: tags.filter((u) => t.includes("@" + name(u))) }, true); if (r) tags = []; return; }
+    if (x === "remind") return run({ action: "invite.remind", id: p.id, uid: el.dataset.u, inviteAt: el.dataset.at });
+    if (x === "cancelinv") {
+      const u = el.dataset.u, inviteAt = el.dataset.at;
+      if (await ask({ kind: "warn", title: "CANCEL THE INVITE?", item: name(u), body: `They can no longer join ${p.title} with this invite.`, go: "CANCEL INVITE" })) run({ action: "invite.cancel", id: p.id, uid: u, inviteAt });
+      return;
+    }
     if (x === "delproj") { if (await ask({ kind: "danger", title: "DELETE PROJECT?", item: p.title, body: "All tasks, images and comments are removed. This can't be undone.", go: "🗑 DELETE PROJECT" })) { const r = await run({ action: "delete", id: p.id }); if (r) { open = null; draw(); } } return; }
     if (x === "leave") { if (await ask({ kind: "warn", title: "LEAVE PROJECT?", item: p.title, body: "Your tasks become unassigned.", go: "➖ LEAVE" })) { const r = await run({ action: "leave", id: p.id }); if (r) { open = null; draw(); } } return; }
   });
@@ -311,6 +325,8 @@ const CSS = `
 #${ROOT} .upl{aspect-ratio:16/10;display:grid;place-items:center;border:1px dashed rgba(0,217,255,.25);color:var(--d);font-size:20px;cursor:pointer}#${ROOT} .upl:hover{border-color:#00D9FF;color:#00D9FF}
 #${ROOT} .cm{display:flex;gap:10px;margin-bottom:10px}#${ROOT} .cm .av{width:28px;height:28px}#${ROOT} .cb2{flex:1;background:#0e131b;border:1px solid rgba(255,255,255,.04);padding:7px 10px;font-size:12.5px;color:#d6dde6}#${ROOT} .cb2 b{color:#00D9FF;font-weight:600;font-size:12px}#${ROOT} .cb2 small{color:#4b5765;font-size:10.5px;margin-left:6px}#${ROOT} .cb2 .del{float:right}
 #${ROOT} .ring{width:96px;height:96px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center}#${ROOT} .ring div{width:78px;height:78px;border-radius:50%;background:var(--p);display:grid;place-items:center;font:700 24px Rajdhani,sans-serif;color:#fff}
+#${ROOT} .mem.own{flex-wrap:wrap}#${ROOT} .ivs{flex:1 0 100%!important}#${ROOT} .ivs .b{font-size:10.5px;padding:5px 10px}#${ROOT} .ivs .b:disabled{opacity:.45;cursor:default}
+#${ROOT} .ivb{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}#${ROOT} .ivb span{font-size:11px;color:var(--d)}#${ROOT} .ivb i{display:block;height:5px;margin-bottom:4px;background:rgba(255,255,255,.1)}#${ROOT} .ivb .on{color:#fff}#${ROOT} .ivb .on i{background:#00D9FF}
 #${ROOT} .inv.hot{outline:2px solid #f59e0b;outline-offset:1px}
 #${ROOT} .rl{text-align:center;font-size:10px;letter-spacing:2px;color:var(--d);margin-bottom:10px}
 #${ROOT} .mem{display:flex;align-items:center;gap:10px;padding:6px 0}#${ROOT} .mem.pend{opacity:.6}#${ROOT} .mem>div{flex:1;min-width:0;font-size:12.5px;color:#fff}#${ROOT} .mem small{display:block;font-size:10px;color:var(--d)}

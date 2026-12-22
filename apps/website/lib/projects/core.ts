@@ -3,7 +3,7 @@ import { TerminalDoc } from "@505th/db";
 import { can } from "@/lib/terminal/access";
 import { memberName, photoOf } from "@/lib/hub/members";
 import { saveAlert } from "@/lib/notify";
-import { viewFor } from "./view-core";
+import { remindWait, viewFor } from "./view-core";
 
 /**
  * PROJECT TRACKER v2 (approved mock 2026-11-11) — shared by /api/hub/projects (app) and /api/terminal/projects (website).
@@ -14,7 +14,7 @@ import { viewFor } from "./view-core";
  */
 type U = Record<string, any>;
 export type Who = { uid: string; name: string; role: string; access: unknown; source: "hub" | "terminal" };
-export type Member = { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string };
+export type Member = { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string; seenISO?: string; remindedISO?: string; joinedISO?: string };
 export type Task = { id: string; title: string; done: boolean; doneAtISO?: string | null; assigneeUid: string; due: string; priority: "high" | "med" | "low"; parent: string | null; overdueSent?: boolean; createdBy: string };
 export type Project = {
   title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done"; deadline: string;
@@ -42,10 +42,23 @@ async function clearInvite(projectId: string, uid: string) {
   await TerminalDoc.updateMany({ parent: `notifications/${uid}/items`, "data.event": "project.invited", "data.projectId": projectId }, { $set: { "data.read": true, updateTime: new Date() } })
     .catch((e: Error) => console.error("[projects] invite alert not cleared:", e.message));
 }
-/** Invites waiting for this person's answer (menu number on Project Tracker). */
-export async function countInvites(w: Pick<Who, "uid" | "role" | "access">) {
-  if (!can(w.role, w.access, "proj")) return 0;
-  return TerminalDoc.countDocuments({ parent: P, "data.privacy": "invite", "data.members": { $elemMatch: { uid: w.uid, status: "pending" } } });
+export type InviteItem = { id: string; title: string; category: string; by: string; role: "editor" | "viewer"; message: string; atISO: string; remindedISO: string };
+/** Invites waiting for this person's answer, oldest first (invite card + menu number). Only what the card shows — no project data. */
+export async function listInvites(w: Pick<Who, "uid" | "role" | "access">): Promise<InviteItem[]> {
+  if (!can(w.role, w.access, "proj")) return [];
+  const docs = await TerminalDoc.find({ parent: P, "data.privacy": "invite", "data.members": { $elemMatch: { uid: w.uid, status: "pending" } } }, { docId: 1, "data.title": 1, "data.category": 1, "data.members": 1 }).lean();
+  if (!docs.length) return [];
+  const mine = docs.map((d) => { const p = (d as U).data as Project; return { id: String(d.docId), p, m: p.members.find((x) => x.uid === w.uid && x.status === "pending")! }; }).filter((x) => x.m);
+  const us = await TerminalDoc.find({ parent: "users", docId: { $in: [...new Set(mine.map((x) => x.m.invitedBy))] } }, { docId: 1, "data.firstName": 1, "data.lastName": 1, "data.callsign": 1, "data.rank": 1 }).lean();
+  const names = new Map(us.map((u) => [String(u.docId), memberName(((u as U).data ?? {}) as U)]));
+  return mine.map(({ id, p, m }) => ({ id, title: p.title, category: p.category, by: names.get(m.invitedBy) || "Someone", role: m.role, message: m.message ?? "", atISO: m.atISO, remindedISO: m.remindedISO ?? "" }))
+    .sort((a, b) => a.atISO.localeCompare(b.atISO));
+}
+/** The invite card was shown to this person → the sender sees "Seen". Doesn't count as a change to the project. */
+async function markSeen(w: Who, id: string, inviteAt: unknown) {
+  if (!ID.test(id)) throw new ProjError("Bad request.");
+  await TerminalDoc.updateOne({ _id: `${P}/${id}`, "data.privacy": "invite", "data.members": { $elemMatch: { uid: w.uid, status: "pending", seenISO: { $exists: false }, ...(inviteAt ? { atISO: String(inviteAt) } : {}) } } }, { $set: { "data.members.$.seenISO": nowISO(), updateTime: new Date() } });
+  return { ok: true, msg: "Seen" };
 }
 async function audit(w: Who, action: string, details: string) {
   const id = autoId(), now = new Date();
@@ -167,6 +180,7 @@ export async function projectAction(w: Who, b: U) {
   }
 
   const id = String(b.id ?? "");
+  if (action === "invite.seen") return markSeen(w, id, b.inviteAt);
   let after: (() => Promise<string | void>) | null = null;
   const res = await change(id, async (p) => {
     after = null; // change() can run this again after a save clash — forget the first try's alert
@@ -181,7 +195,9 @@ export async function projectAction(w: Who, b: U) {
       case "respond": {
         need(r === "pending", "No invite to answer.");
         const m = p.members.find((x) => x.uid === w.uid)!;
-        if (b.accept === true) { m.status = "active"; act(p, "👥", `${w.name} joined the team`); }
+        // The card says which invite it shows; it may have been cancelled and sent again with another role. (Older apps don't send this.)
+        if (b.inviteAt && b.inviteAt !== m.atISO) throw new ProjError("This invite was replaced by a new one. Open the new invite to answer.", 409);
+        if (b.accept === true) { m.status = "active"; m.joinedISO = nowISO(); act(p, "👥", `${w.name} joined the team`); }
         else { p.members = p.members.filter((x) => x.uid !== w.uid); act(p, "✕", `${w.name} declined the invite`); }
         after = async () => { await clearInvite(id, w.uid); return tell(p.ownerUid, b.accept === true ? "project.joined" : "project.declined", id, b.accept === true ? "✓ Invite accepted" : "✕ Invite declined", `${w.name} ${b.accept === true ? "joined" : "declined"} ${p.title}.`); };
         return b.accept === true ? "You joined the project" : "Invite declined";
@@ -220,6 +236,31 @@ export async function projectAction(w: Who, b: U) {
         };
         return `${sent.length} invite${sent.length === 1 ? "" : "s"} sent`;
       }
+      case "invite.remind": {
+        need(owner);
+        const m = p.members.find((x) => x.uid === b.uid && x.status === "pending");
+        if (!m) throw new ProjError("They already answered this invite.", 404);
+        if (b.inviteAt && b.inviteAt !== m.atISO) throw new ProjError("This invite was replaced by a newer one. Check the team list again.", 409);
+        if (p.privacy !== "invite") throw new ProjError("This project is private now. Set it to Invite only first.");
+        const wait = remindWait(m);
+        if (wait) throw new ProjError(`You can remind them again in ${wait} min.`);
+        m.remindedISO = nowISO();
+        act(p, "🔔", `${w.name} reminded ${nameOf(m.uid)} about the invite`);
+        // The old alert is done; the new one goes to the Hub, website and phone, and the invite card shows again.
+        after = async () => { await clearInvite(id, m.uid); return tell(m.uid, "project.invited", id, "👥 Reminder: project invite", `${w.name} is waiting for your answer about ${p.title}. Open Projects to accept.`); };
+        return "Reminder sent";
+      }
+      case "invite.cancel": {
+        need(owner);
+        const m = p.members.find((x) => x.uid === b.uid);
+        if (!m) throw new ProjError("This invite is already gone.", 404);
+        if (m.status !== "pending") throw new ProjError(`${nameOf(m.uid)} already joined. To take them out, choose REMOVE in the team list.`, 409);
+        if (b.inviteAt && b.inviteAt !== m.atISO) throw new ProjError("This invite was replaced by a newer one. Check the team list again.", 409);
+        p.members = p.members.filter((x) => x.uid !== m.uid);
+        act(p, "✕", `${w.name} cancelled the invite to ${nameOf(m.uid)}`);
+        after = () => clearInvite(id, m.uid);
+        return "Invite cancelled";
+      }
       case "member": {
         need(owner);
         const m = p.members.find((x) => x.uid === b.uid);
@@ -227,8 +268,12 @@ export async function projectAction(w: Who, b: U) {
         if (b.remove === true) {
           p.members = p.members.filter((x) => x.uid !== m.uid);
           p.tasks.forEach((t) => { if (t.assigneeUid === m.uid) t.assigneeUid = ""; });
+          if (m.status === "pending") { // Hub 0.4.26 and older cancel this way
+            act(p, "✕", `${w.name} cancelled the invite to ${nameOf(m.uid)}`);
+            after = () => clearInvite(id, m.uid);
+            return "Invite cancelled";
+          }
           act(p, "➖", `${w.name} removed ${nameOf(m.uid)}`);
-          if (m.status === "pending") after = () => clearInvite(id, m.uid);
           return "Removed from the team";
         }
         m.role = b.role === "viewer" ? "viewer" : "editor";

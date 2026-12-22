@@ -348,7 +348,7 @@ async function start(user) {
     $("#tb2MeRole").textContent = String(me.rank || "").split("/").pop().trim().toUpperCase();
     paintStatus(me.myStatus);
   }
-  onSnapshot(doc(db, "users", uid), (s) => paintStatus(s.data()?.myStatus));
+  onSnapshot(doc(db, "users", uid), (s) => { const ms = s.data()?.myStatus ?? null; paintStatus(ms); window.dispatchEvent(new CustomEvent("mystatus:live", { detail: ms })); }); // also when changed in the Hub
   onSnapshot(collection(db, "community_events"), (s) => { ops = s.docs.map((d) => ({ id: d.id, ...d.data() })); drawOps(); }, () => {});
   setInterval(drawOps, 60000);
   sysCheck();
