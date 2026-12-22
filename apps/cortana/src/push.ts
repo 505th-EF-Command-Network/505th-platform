@@ -2,7 +2,8 @@
  * 📱 PHONE ALERTS (approved mock 2026-11-13). Every new 🔔 alert (notifications/<uid>/items/*) is also sent as a
  * web push to that person's phones (iPhone Home Screen app, Android Chrome) — if they turned it on.
  *   Phones:   push_subs/<id> { uid, endpoint, keys, name, enabled, createdISO, lastISO }  (made by /api/me/push)
- *   Choices:  users/<uid>.data.phonePrefs { ev: {kind: bool}, quiet, from, to, letOps, preview, badge, skipHub }
+ *   Choices:  users/<uid>.data.phonePrefs { ev: {kind: bool}, quiet, from, to, letOps, preview, badge, skipHub, tz }
+ *             Quiet time uses tz (set by the phone page), else the time zone of their Hub PC (users.data.tz), else UK.
  * Needs VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY in .env.local (private key never leaves the bot server).
  * Dead phones (404 / 410 from the push service) are removed.
  */
@@ -11,38 +12,10 @@ import { HubSession, Member, TerminalDoc } from "@505th/db";
 import { env } from "./env.ts";
 import { onDbChange } from "./live.ts";
 import { log } from "./log.ts";
+import { hidden, inQuiet, kindOf, linkOf } from "./push-core.ts";
 
 type U = Record<string, any>;
-export type PushKind = "message" | "tag" | "op" | "event" | "ticket" | "bct" | "project" | "rank" | "note" | "net" | "staff" | "test";
-
-/** Which phone-alert switch an alert belongs to (same idea as the Hub's alertKind). */
-export function kindOf(type: string, title: string): PushKind {
-  const t = `${type} ${title}`.toLowerCase();
-  if (type === "test") return "test";
-  if (type === "staff_online") return "staff";
-  if (/tagged|mention/.test(t)) return "tag";
-  if (/message|\bdm\b|chat/.test(type)) return "message";
-  if (/ticket/.test(t)) return "ticket";
-  if (/note|reminder/.test(t)) return "note";
-  if (/offline|outage|down\b|network status/.test(t)) return "net";
-  if (/project|task/.test(t)) return "project";
-  if (/bct|recruit|register/.test(t)) return "bct";
-  if (/starting|op\b.*soon|in \d+ min/.test(t)) return "op";
-  if (/event|rsvp|operation/.test(t)) return "event";
-  return "rank";
-}
-const DEFAULT_EV: Record<string, boolean> = { message: true, tag: true, op: true, event: false, ticket: true, bct: false, project: false, rank: true, note: true, net: true, staff: true };
-const LINK: Record<string, string> = { message: "/terminal#panel-msg2", tag: "/terminal", op: "/terminal#panel-events", event: "/terminal#panel-events", ticket: "/terminal#panel-tickets",
-  bct: "/terminal#panel-bct", project: "/terminal#panel-projects", rank: "/profile", note: "/terminal#panel-notes", net: "/terminal#panel-network", staff: "/terminal", test: "/profile?tab=phone" };
-
-const ukHM = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const inQuiet = (p: U) => {
-  if (!p.quiet || p.quiet === "off") return false;
-  const [a, b] = p.quiet === "night" ? ["23:00", "08:00"] : [String(p.from || "23:00"), String(p.to || "08:00")];
-  const n = ukHM();
-  return a <= b ? n >= a && n < b : n >= a || n < b;
-};
-
+const DEFAULT_EV: Record<string, boolean> = { message: true, invite: true, tag: true, op: true, event: false, ticket: true, bct: false, project: false, rank: true, note: true, net: true, staff: true };
 async function onHub(uid: string) {
   const m = await Member.findOne({ $or: [{ legacyId: uid }, ...(/^[a-f0-9]{24}$/.test(uid) ? [{ _id: uid }] : [])] }, { _id: 1 }).lean();
   return !!m && !!(await HubSession.exists({ member: m._id, revokedAt: { $exists: false }, lastUsedAt: { $gt: new Date(Date.now() - 3 * 60_000) } }));
@@ -51,18 +24,20 @@ async function onHub(uid: string) {
 async function send(uid: string, n: U) {
   const subs = (await TerminalDoc.find({ parent: "push_subs", "data.uid": uid, "data.enabled": { $ne: false } }, { data: 1 }).lean()) as U[];
   if (!subs.length) return;
-  const kind = kindOf(String(n.type ?? ""), String(n.title ?? ""));
-  const u = ((await TerminalDoc.findById(`users/${uid}`, { "data.phonePrefs": 1 }).lean()) as U | null)?.data?.phonePrefs ?? {};
+  const kind = kindOf(String(n.type ?? ""), String(n.title ?? ""), String(n.event ?? ""));
+  const me = ((await TerminalDoc.findById(`users/${uid}`, { "data.phonePrefs": 1, "data.tz": 1 }).lean()) as U | null)?.data ?? {};
+  const u = me.phonePrefs ?? {};
   if (kind !== "test") {
     if ((u.ev?.[kind] ?? DEFAULT_EV[kind]) === false) return;
-    if (inQuiet(u) && !(kind === "op" && u.letOps !== false)) return;
+    if (inQuiet(u, String(u.tz || me.tz || "")) && !(kind === "op" && u.letOps !== false)) return;
     if (u.skipHub !== false && (await onHub(uid))) return;
   }
   const badge = u.badge === false ? undefined : await TerminalDoc.countDocuments({ parent: `notifications/${uid}/items`, "data.read": { $ne: true } });
+  const hide = u.preview === false ? hidden(kind) : null;
   const payload = JSON.stringify({
-    title: String(n.title ?? "505th").slice(0, 120),
-    body: kind === "message" && u.preview === false ? "New message — open the 505th app to read it." : String(n.body ?? "").slice(0, 240),
-    url: LINK[kind] ?? "/terminal", tag: kind === "message" ? "msg" : undefined, badge,
+    title: hide?.title ?? String(n.title ?? "505th").slice(0, 120),
+    body: hide?.body ?? String(n.body ?? "").slice(0, 240),
+    url: linkOf(kind, n), tag: kind === "message" ? "msg" : undefined, badge,
   });
   for (const s of subs) {
     try {

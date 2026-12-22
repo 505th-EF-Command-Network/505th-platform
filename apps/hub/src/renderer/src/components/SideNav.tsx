@@ -10,7 +10,7 @@ import { STATE, type StateKey } from "../ui";
  * · red count dots · signed-in card at the bottom with status + "my" pages. Layout is saved to the account (hubPrefs.nav).
  * Pages not built yet show the in-app "coming soon" screen (never the website).
  */
-type Link = { id: string; label: string; icon: string; key?: string; keys?: string[]; app?: boolean; count?: "bct" | "tickets"; sub?: string };
+type Link = { id: string; label: string; icon: string; key?: string; keys?: string[]; app?: boolean; count?: "bct" | "tickets" | "projects" | "notes"; sub?: string };
 type Group = { id: string; label: string; icon: string; links: Link[] };
 /** Side menu reorganised (approved mock 2026-11-16) — same menu as the website Terminal. sub = small heading inside a group. */
 const GROUPS: Group[] = [
@@ -27,7 +27,7 @@ const GROUPS: Group[] = [
   { id: "discord", label: "CORTANA COMMAND", icon: "◈", links: [
     { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }, { id: "panel-modlist", label: "Modlist", icon: "📦", key: "set", app: true }] },
   { id: "workspace", label: "WORKSPACE", icon: "▦", links: [
-    { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
+    { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true, count: "projects" }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true, count: "notes" }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
     { id: "panel-media", label: "Gallery & Videos", icon: "▧", key: "media", app: true }] },
   { id: "status", label: "STATUS", icon: "◉", links: [
     { id: "panel-cmd-status", label: "Unit Status", icon: "◈", key: "cmd_status", app: true }, { id: "panel-recruit-source", label: "Recruitment Stats", icon: "▲", key: "rstat", app: true },
@@ -83,7 +83,7 @@ export function SideNav(p: {
   // Instant panels: resting the mouse on a menu item for 0.3 s loads that page in the background (one at a time).
   const hoverT = useRef<ReturnType<typeof setTimeout>>(undefined);
   const acc = p.sum.me.access;
-  const count = (l: Link) => (l.count ? p.ov?.counts[l.count] ?? 0 : 0);
+  const count = (l: Link) => (l.count === "projects" || l.count === "notes" ? p.sum.counts?.[l.count] ?? 0 : l.count ? p.ov?.counts[l.count] ?? 0 : 0);
   const order = useMemo(() => [...prefs.order.filter((id) => GROUPS.some((g) => g.id === id)), ...GROUPS.map((g) => g.id).filter((id) => !prefs.order.includes(id))], [prefs.order]);
   const groups = order.map((id) => GROUPS.find((g) => g.id === id)!).map((g) => ({ ...g, links: g.links.filter((l) => (l.keys ? l.keys.some((k) => acc[k]) : !l.key || acc[l.key]) && (!q || l.label.toLowerCase().includes(q.toLowerCase()))) })).filter((g) => g.links.length);
   const pins = prefs.pins.map((id) => ALL_LINKS.find((l) => l.id === id)).filter((l): l is Link => !!l && (l.keys ? l.keys.some((k) => acc[k]) : !l.key || !!acc[l.key]));

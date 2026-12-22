@@ -20,8 +20,15 @@ async function api(method, body, qs = "") {
   if (!r.ok) throw new Error(b.error || `Error ${r.status}`);
   return b;
 }
-async function load() {
-  D = await api("GET");
+/** next = note to open once the fresh list is here. Until then sel stays, because the editor still holds the old note's text. */
+async function load(next) {
+  for (let i = 0; ; i++) {
+    if (dirty || saving) { await saveNow(); if (dirty) return; } // never redraw over text that isn't saved
+    const d = await api("GET");
+    if (!dirty && !saving) { D = d; break; } // you typed while it loaded → save that first, then try again
+    if (i >= 4) return;
+  }
+  if (next) sel = next;
   people = D.people || []; groups = D.groups || [];
   if (sel && !D.notes.some((n) => n.id === sel)) sel = null;
   draw();
@@ -121,15 +128,21 @@ const redrawSoft = () => { const a = root?.querySelector(".nv-area"), s = root?.
 
 /* ───────── saving ───────── */
 function queueSave() { dirty = true; const s = document.getElementById("nvSaved"); if (s) s.textContent = "· saving…"; clearTimeout(saveT); saveT = setTimeout(saveNow, 700); }
+let saving = null; // the save that is running now
 async function saveNow() {
   clearTimeout(saveT);
+  while (saving) await saving; // if it fails, dirty is true again and we retry below
   if (!dirty) return;
   dirty = false;
   const n = cur(), b = document.getElementById("nvB"), t = document.getElementById("nvT");
   if (!n || !canEdit(n) || !b) return;
   n.body = b.innerHTML; n.title = t?.value ?? n.title; n.text = b.innerText;
+  saving = (async () => {
   try { await api("PATCH", { id: n.id, title: n.title, body: n.body }); const s = document.getElementById("nvSaved"); if (s) s.textContent = "· ✓ saved"; redrawSoft(); }
   catch (e) { dirty = true; notify("NOT SAVED: " + e.message.toUpperCase(), 1); }
+  finally { saving = null; }
+  })();
+  await saving;
 }
 async function patch(fields, msg) {
   const n = cur(); if (!n) return;
@@ -139,7 +152,7 @@ async function patch(fields, msg) {
 }
 async function create(fields) {
   await saveNow();
-  try { const r = await api("POST", { title: "New note", body: "", ...fields }); sel = r.id; await load(); document.getElementById("nvT")?.select(); }
+  try { const r = await api("POST", { title: "New note", body: "", ...fields }); await load(r.id); document.getElementById("nvT")?.select(); }
   catch (e) { notify("COULD NOT CREATE NOTE: " + e.message.toUpperCase(), 1); }
 }
 async function addImage(file) {
@@ -180,7 +193,7 @@ function openShare() {
     const rm = e.target.closest("[data-rm]"); if (rm) { const [t, k] = rm.dataset.rm.split(":"); delete shareDraft[t][k]; return drawShare(); }
     if (!e.target.closest(".addrow")) document.getElementById("shSug").hidden = true;
     if (e.target.id === "shSave") {
-      try { const r = await api("PATCH", { id: sel, share: shareDraft }); closeModal(); notify(`✓ SHARING SAVED${r.alerted ? ` — ${r.alerted} ALERTED` : ""}`); await load(); }
+      try { const r = await api("PATCH", { id: n.id, share: shareDraft }); closeModal(); notify(`✓ SHARING SAVED${r.alerted ? ` — ${r.alerted} ALERTED` : ""}${r.notAlerted ? ` — ${r.notAlerted} ALERT(S) NOT SENT, MESSAGE THEM` : ""}`); await load(); }
       catch (err) { notify("NOT SAVED: " + err.message, 1); }
     }
   });
@@ -269,7 +282,12 @@ onReady(() => {
     if (e.detail !== "notes" || document.getElementById("panel-notes")?.classList.contains("hidden")) return;
     clearTimeout(lt); lt = setTimeout(() => { if (!dirty && !["nvB", "nvT", "nvF", "nvG"].includes(document.activeElement?.id)) load().catch(() => {}); }, 800);
   });
-  window.addEventListener("ws:open", (e) => { if (e.detail?.kind === "note") { sel = e.detail.id; draw(); } });
+  window.addEventListener("ws:open", async (e) => {
+    if (e.detail?.kind !== "note") return;
+    await saveNow(); // keep what you were typing in the open note
+    if (dirty) return; // not saved → stay on that note
+    load(e.detail.id).catch((err) => notify("NOTES LOAD FAILED: " + err.message.toUpperCase(), 1));
+  });
   window.addEventListener("beforeunload", (e) => { if (dirty) { saveNow(); e.preventDefault(); } });
 
   root.addEventListener("input", (e) => {

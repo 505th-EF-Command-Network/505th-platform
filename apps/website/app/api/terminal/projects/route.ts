@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FsError, getActor } from "@/lib/terminal/fs";
-import { ProjError, deleteProject, listProjects, projectAction, type Who } from "@/lib/projects/core";
+import { ProjError, countInvites, deleteProject, listProjects, projectAction, type Who } from "@/lib/projects/core";
 
 export const dynamic = "force-dynamic";
 /** Project Tracker v2 for the website Terminal. Same rules as /api/hub/projects (lib/projects/core.ts). */
@@ -17,7 +17,8 @@ const fail = (e: unknown) => (e instanceof ProjError ? json({ error: e.message }
 export async function GET(req: NextRequest) {
   const w = await who(req);
   if (w instanceof Response) return w;
-  try { return json(await listProjects(w)); } catch (e) { return fail(e); }
+  // ?count=1 → only the number for the menu (cheap).
+  try { return json(req.nextUrl.searchParams.get("count") ? { invites: await countInvites(w) } : await listProjects(w)); } catch (e) { return fail(e); }
 }
 export async function POST(req: NextRequest) {
   const w = await who(req);

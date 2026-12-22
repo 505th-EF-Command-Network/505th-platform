@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NoteItem, NotesData } from "../../../preload/api";
 import { askBox } from "../components/Confirm";
+import { useOpenItem } from "../openItem";
 
 /**
  * WORKSPACE → NOTES v2 in the app (approved mock 2026-11-12). Same notes + rules as the website (/api/hub/notes → lib/notes/service.ts).
@@ -67,19 +68,30 @@ export function Notes() {
   const local = (id: string, f: Partial<NoteItem>) => setD((x) => (x ? { ...x, notes: x.notes.map((n) => (n.id === id ? { ...n, ...f } : n)) } : x));
   const patch = async (f: Record<string, unknown>, ok?: string) => { if (!cur) return; local(cur.id, f as Partial<NoteItem>); const r = await run({ action: "patch", id: cur.id, ...f }, ok); if (r.error) void load(); };
 
+  const saving = useRef<Promise<void> | null>(null); // the save that is running now
   const saveNow = useCallback(async () => {
     clearTimeout(saveT.current);
+    while (saving.current) await saving.current; // if it fails, dirty is true again and we retry below
     if (!dirty.current) return;
     dirty.current = false;
     const id = selR.current, b = bodyRef.current, t = titleRef.current;
     if (!id || !b) return;
     const body = b.innerHTML, title = t?.value ?? "";
     local(id, { body, title, text: b.innerText });
-    const r = await window.cn.hub.notesAction({ action: "patch", id, title, body });
-    if (r.error) { dirty.current = true; setToast(["Not saved: " + r.error, false]); } else setSaved("✓ saved");
+    saving.current = (async () => {
+      await null; // so "finally" always runs after saving.current is set
+      try {
+        const r = await window.cn.hub.notesAction({ action: "patch", id, title, body });
+        if (r.error) { dirty.current = true; setToast(["Not saved: " + r.error, false]); } else setSaved("✓ saved");
+      } catch { dirty.current = true; setToast(["Not saved — check your connection", false]); }
+      finally { saving.current = null; }
+    })();
+    await saving.current;
   }, []);
   const queue = () => { dirty.current = true; setSaved("saving…"); clearTimeout(saveT.current); saveT.current = setTimeout(() => void saveNow(), 700); };
   const pick = async (id: string) => { if (id === sel) return; await saveNow(); setSel(id); setSaved(""); };
+  // Alert clicked → that note (reload first: it may have been shared a moment ago).
+  useOpenItem("note", (id) => void (async () => { await saveNow(); if (dirty.current) return; await load(); await saveNow(); /* typed while it loaded */ if (dirty.current) return; setShare(null); /* that window belongs to the old note */ setSel(id); setSaved(""); })());
   const create = async (f: Record<string, unknown> = {}) => {
     await saveNow();
     const r = await run({ action: "create", title: "New note", body: "", ...f });
@@ -239,7 +251,7 @@ export function Notes() {
         </div>
       </div>
       {share && cur && <ShareBox s={share} people={d.people} groups={d.groups} onChange={setShare} onClose={() => setShare(null)}
-        onSave={async () => { const r = await run({ action: "patch", id: cur.id, share }, "Sharing saved"); if (!r.error) { setShare(null); void load(); } }} />}
+        onSave={async () => { const r = await run({ action: "patch", id: cur.id, share }, "Sharing saved"); if (!r.error) { setShare(null); if (r.notAlerted) setToast([`Shared, but ${r.notAlerted} alert(s) didn't send. Message them yourself.`, false]); void load(); } }} />}
       {toast && <div role="status" className={`fixed bottom-5 right-5 z-50 border px-4 py-2 text-[12px] tracking-[1px] ${toast[1] ? "border-ok/50 bg-[#06130c] text-ok" : "border-bad/50 bg-[#1a0808] text-bad"}`}>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</div>}
     </main>
   );

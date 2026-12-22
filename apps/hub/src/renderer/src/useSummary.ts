@@ -34,7 +34,9 @@ export function useSummary() {
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 300_000);
     const vis = () => { if (!document.hidden) void load(); };
     document.addEventListener("visibilitychange", vis);
-    return () => { off(); clearInterval(timer); clearTimeout(t); document.removeEventListener("visibilitychange", vis); };
+    const now = () => void load();
+    addEventListener("hub:refresh", now); // e.g. an invite was answered → menu numbers
+    return () => { off(); clearInterval(timer); clearTimeout(t); document.removeEventListener("visibilitychange", vis); removeEventListener("hub:refresh", now); };
   }, [load]);
   return { data, error, reload: load };
 }

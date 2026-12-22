@@ -7,7 +7,8 @@ const NAMES = { radio: "Radio beep", unsc: "UNSC alert", chime: "Soft chime", pi
 let prefs = null;
 fetch("/api/me/push", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => { prefs = d?.sounds || null; }).catch(() => {});
 
-export function kindOf(type, title) {
+export function kindOf(type, title, event = "") {
+  if (event === "project.invited" || event === "note.shared") return "invite";
   const t = `${type} ${title}`.toLowerCase();
   if (type === "staff_online") return "staff";
   if (/tagged|mention/.test(t)) return "tag";

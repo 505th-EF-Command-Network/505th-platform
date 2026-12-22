@@ -13,7 +13,7 @@ const STAT = { planning: ["PLANNING", "#00D9FF"], active: ["ACTIVE", "#22e07a"],
 const ROLE = { owner: ["OWNER", "#c9a227"], editor: ["EDITOR", "#00D9FF"], viewer: ["VIEWER", "#7d8a99"], pending: ["PENDING", "#f59e0b"] };
 const COLS = ["#00d9ff", "#22e07a", "#f59e0b", "#8b93f8", "#f472b6", "#2dd4bf", "#fb923c"];
 
-let D = null, open = null, filter = "all", q = "", tf = "all", busy = false, root = null, tags = [], poll = null;
+let D = null, hot = null, open = null, filter = "all", q = "", tf = "all", busy = false, root = null, tags = [], poll = null;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const day = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }).toUpperCase() : "");
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "now" : m < 60 ? `${m} m` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
@@ -23,7 +23,7 @@ const col = (uid) => COLS[[...String(uid)].reduce((s, c) => s + c.charCodeAt(0),
 const av = (uid, s = 24) => `<i class="av" title="${esc(name(uid))}" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.36)}px;background:${col(uid)}">${esc(ini(name(uid)))}</i>`;
 const pct = (p) => { const t = p.tasks.filter((x) => !x.parent); return t.length ? Math.round((t.filter((x) => x.done).length / t.length) * 100) : p.status === "done" ? 100 : 0; };
 const bg = (p) => (p.cover ? `url('${esc(p.cover)}') center/cover` : "linear-gradient(135deg,#0b3a52,#071a26)");
-const cur = () => D?.projects.find((p) => p.id === open);
+const cur = () => D?.projects.find((p) => p.id === open && p.myRole !== "pending"); // an invite must be accepted first
 
 async function load() {
   const r = await fetch("/api/terminal/projects", { cache: "no-store" });
@@ -39,7 +39,7 @@ async function run(body, quiet = false) {
     const r = await fetch("/api/terminal/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(b.error || `Error ${r.status}`);
-    if (!quiet) notify("✓ " + String(b.msg || "Saved").toUpperCase());
+    if (b.warn) notify(String(b.msg), 1); else if (!quiet) notify("✓ " + String(b.msg || "Saved").toUpperCase());
     busy = false;
     await load().catch(() => {});
     return b;
@@ -54,14 +54,14 @@ async function run(body, quiet = false) {
 function wall() {
   const t = today(), week = new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
   const live = D.projects.filter((x) => x.myRole !== "pending"), all = live.flatMap((x) => x.tasks);
-  const list = D.projects.filter((x) => (filter === "all" ? x.myRole !== "pending" : filter === "mine" ? x.myRole === "owner" : filter === "invited" ? x.myRole !== "owner" : x.status === filter && x.myRole !== "pending")
+  const list = D.projects.filter((x) => (filter === "all" ? x.myRole !== "pending" : filter === "mine" ? x.myRole === "owner" : filter === "invited" ? x.myRole !== "owner" && x.myRole !== "pending" : x.status === filter && x.myRole !== "pending")
     && (x.title + " " + x.description).toLowerCase().includes(q.toLowerCase()));
   const chip = (k, l) => `<button class="ch ${filter === k ? "on" : ""}" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`;
   return `<div class="top"><div><div class="h1">PROJECT TRACKER</div><div class="sub" style="margin:4px 0 0">PRIVATE OR INVITE ONLY · TASKS, IMAGES AND DISCUSSION IN ONE PLACE</div></div><button class="b gold" data-x="new">＋ NEW PROJECT</button></div>
   <div class="kp">${[[live.filter((x) => x.status !== "done").length, "ACTIVE PROJECTS", "#00D9FF"], [all.filter((x) => !x.done && x.due && x.due >= t && x.due <= week).length, "TASKS DUE THIS WEEK", "#f59e0b"],
     [all.filter((x) => !x.done && x.due && x.due < t).length, "OVERDUE", "#ff4d4d"], [all.filter((x) => !x.done && x.assigneeUid === D.me).length, "MY OPEN TASKS", "#22e07a"]].map(([v, l, c]) => `<div><b style="color:${c}">${v}</b><span>${l}</span></div>`).join("")}</div>
   ${D.projects.filter((x) => x.myRole === "pending").map((x) => { const m = x.members.find((y) => y.uid === D.me) || {};
-    return `<div class="inv" role="alert"><span style="font-size:18px">👥</span><span style="flex:1"><b>${esc(name(m.invitedBy))}</b> invited you to <b style="color:#00D9FF">${esc(x.title)}</b> as ${esc(String(m.role || "editor").toUpperCase())}${m.message ? ` <span class="dim">— “${esc(m.message)}”</span>` : ""}</span>
+    return `<div class="inv${x.id === hot ? " hot" : ""}" role="alert"><span style="font-size:18px">👥</span><span style="flex:1"><b>${esc(name(m.invitedBy))}</b> invited you to <b style="color:#00D9FF">${esc(x.title)}</b> as ${esc(String(m.role || "editor").toUpperCase())}${m.message ? ` <span class="dim">— “${esc(m.message)}”</span>` : ""}</span>
       <button class="b" data-x="decline" data-id="${x.id}">DECLINE</button><button class="b ok" data-x="accept" data-id="${x.id}">✓ ACCEPT</button></div>`; }).join("")}
   <div class="flt"><input class="fld" id="pjQ" placeholder="🔍 Find a project…" aria-label="Find a project" value="${esc(q)}">${chip("all", "ALL")}${chip("mine", "MINE")}${chip("invited", "INVITED TO")}${chip("active", "ACTIVE")}${chip("planning", "PLANNING")}${chip("hold", "ON HOLD")}${chip("done", "DONE")}</div>
   <div class="grid">${list.map((x) => { const pc = pct(x), late = x.tasks.filter((k) => !k.done && k.due && k.due < t).length, ppl = [x.ownerUid, ...x.members.filter((m) => m.status === "active").map((m) => m.uid)], top = x.tasks.filter((k) => !k.parent);
@@ -225,7 +225,12 @@ function bind() {
     const x = el.dataset.x, p = cur();
     if (x === "new") return projForm(null);
     if (x === "back") { open = null; draw(); return; }
-    if (x === "accept" || x === "decline") return run({ action: "respond", id: el.dataset.id, accept: x === "accept" });
+    if (x === "accept" || x === "decline") {
+      const r = await run({ action: "respond", id: el.dataset.id, accept: x === "accept" });
+      window.dispatchEvent(new CustomEvent("ws:counts"));
+      if (r && x === "accept") { open = el.dataset.id; tf = "all"; tags = []; draw(); }
+      return;
+    }
     if (!p) return;
     if (x === "edit") return projForm(p);
     if (x === "invite") return inviteBox(p);
@@ -306,6 +311,7 @@ const CSS = `
 #${ROOT} .upl{aspect-ratio:16/10;display:grid;place-items:center;border:1px dashed rgba(0,217,255,.25);color:var(--d);font-size:20px;cursor:pointer}#${ROOT} .upl:hover{border-color:#00D9FF;color:#00D9FF}
 #${ROOT} .cm{display:flex;gap:10px;margin-bottom:10px}#${ROOT} .cm .av{width:28px;height:28px}#${ROOT} .cb2{flex:1;background:#0e131b;border:1px solid rgba(255,255,255,.04);padding:7px 10px;font-size:12.5px;color:#d6dde6}#${ROOT} .cb2 b{color:#00D9FF;font-weight:600;font-size:12px}#${ROOT} .cb2 small{color:#4b5765;font-size:10.5px;margin-left:6px}#${ROOT} .cb2 .del{float:right}
 #${ROOT} .ring{width:96px;height:96px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center}#${ROOT} .ring div{width:78px;height:78px;border-radius:50%;background:var(--p);display:grid;place-items:center;font:700 24px Rajdhani,sans-serif;color:#fff}
+#${ROOT} .inv.hot{outline:2px solid #f59e0b;outline-offset:1px}
 #${ROOT} .rl{text-align:center;font-size:10px;letter-spacing:2px;color:var(--d);margin-bottom:10px}
 #${ROOT} .mem{display:flex;align-items:center;gap:10px;padding:6px 0}#${ROOT} .mem.pend{opacity:.6}#${ROOT} .mem>div{flex:1;min-width:0;font-size:12.5px;color:#fff}#${ROOT} .mem small{display:block;font-size:10px;color:var(--d)}
 #${ROOT} .rs,#${ROOT} .rb{font-size:9.5px;letter-spacing:1px;padding:0 6px;border:1px solid;background:none;font-family:inherit}
@@ -323,6 +329,13 @@ const CSS = `
 .pj-sel .fld{width:auto}
 @media(max-width:1000px){#${ROOT} .cols{grid-template-columns:1fr}#${ROOT} .mn{border-right:none}#${ROOT} .kp{grid-template-columns:1fr 1fr}}
 `;
+
+// 🔔 alert clicked → open that project (an unanswered invite shows its ACCEPT / DECLINE bar instead).
+window.addEventListener("ws:open", (e) => {
+  if (e.detail?.kind !== "project") return;
+  window.showPanel?.("panel-projects");
+  load().then(() => { open = hot = e.detail.id; tf = "all"; tags = []; draw(); (root?.querySelector(".inv.hot") || root)?.scrollIntoView({ block: "start" }); }).catch(() => {});
+});
 
 onReady(() => {
   root = mountPanel("panel-projects", ROOT, () => {

@@ -1,3 +1,4 @@
+import { openAlert } from "../openItem";
 import { useEffect, useState } from "react";
 import { myTz } from "../settings";
 import type { NetState, Overview, Summary } from "../../../preload/api";
@@ -64,13 +65,13 @@ const W: Record<string, { title: string; desc: string; size: number; page?: stri
         <span className="mb-1 text-center text-[10px] text-[#c6d0da]">{x.pct}%</span>
         <i className="grow-y block bg-gradient-to-t from-cyan/20 to-cyan" style={{ height: `${Math.max(3, x.pct)}%`, animationDelay: `${i * 70}ms` }} />
         <span className="absolute -bottom-[16px] left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-dim">{x.label}</span></div>))}</div>; } },
-  alerts: { title: "ALERTS", desc: "Promotions, warnings, mentions", size: 2, body: ({ sum, onRefresh }) => {
+  alerts: { title: "ALERTS", desc: "Promotions, warnings, mentions", size: 2, body: ({ sum, onRefresh, onPage }) => {
     // Same title in a row (e.g. "Cortana back online" ×3) → one line with a count.
     const list: { a: Summary["alerts"][number]; n: number; ids: string[] }[] = [];
     for (const a of sum.alerts.slice(0, 40)) { const l = list[list.length - 1]; if (l && l.a.title === a.title) { l.n++; l.ids.push(a.id); } else list.push({ a, n: 1, ids: [a.id] }); }
     const icon = (t: string) => /online|back/i.test(t) ? "✅" : /updat|restart/i.test(t) ? "⟳" : /shut|offline|down/i.test(t) ? "⛔" : /remind|note/i.test(t) ? "⏰" : /message|dm/i.test(t) ? "💬" : /ticket/i.test(t) ? "🎫" : /promot|rank|medal|ribbon/i.test(t) ? "★" : /warn/i.test(t) ? "⚠" : "🔔";
     return list.length ? <>{list.map(({ a, n, ids }) => (
-    <Row key={a.id} onClick={() => { if (!a.read) void window.cn.hub.readAlerts({ ids }).then(onRefresh); }}>
+    <Row key={a.id} onClick={() => { if (!a.read) void window.cn.hub.readAlerts({ ids }).then(onRefresh); openAlert(a, onPage); }}>
       {!a.read ? <i className="h-2 w-2 shrink-0 rounded-full bg-cyan" /> : <i className="h-2 w-2 shrink-0" />}<span className="w-4 shrink-0 text-center text-[12px]">{icon(a.title)}</span>
       <span className={`min-w-0 flex-1 truncate ${a.read ? "text-[#9fb3c4]" : "text-white"}`}>{a.title.replace(/^⏰\s*/, "")}</span>
       {n > 1 && <span className="shrink-0 border border-cyan/25 px-1 text-[10px] text-dim">×{n}</span>}

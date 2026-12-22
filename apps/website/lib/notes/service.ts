@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { TerminalDoc, connectDb } from "@505th/db";
 import { can } from "@/lib/terminal/access";
 import { GROUPS, audience, cleanShare, noteAccess, shareOf, toAlert, type NoteDoc } from "@/lib/terminal/notes-core";
+import { saveAlert } from "@/lib/notify";
 import { cleanHtml, htmlToText, plainToHtml } from "./html";
 
 /**
@@ -99,14 +100,13 @@ export async function createNote(w: NoteWho, b: Record<string, unknown>) {
 }
 
 async function alertPeople(list: [string, string][], w: NoteWho, noteId: string, title: string, users: Map<string, U>) {
-  const now = new Date();
   const who = users.get(w.uid) ? nameOf(users.get(w.uid)!.data) : w.name;
-  const docs = list.filter(([uid]) => users.get(uid)?.data?.notifyPrefs?.notes?.bell !== false).map(([uid, p]) => {
-    const id = autoId();
-    return { _id: `notifications/${uid}/items/${id}`, parent: `notifications/${uid}/items`, docId: id, createTime: now, updateTime: now,
-      data: { type: "note", read: false, title: `${who} shared a note with you`, body: `"${title || "Untitled"}" · ${p === "edit" ? "CAN EDIT" : "CAN VIEW"}`, noteId, fromUid: w.uid, createdAt: now } };
-  });
-  if (docs.length) await TerminalDoc.insertMany(docs, { ordered: false }).catch(() => {});
+  // 🔔 off for notes → still saved (muted + read, hidden in the bell), because Cortana sends the phone alert from it. The phone has its own switch.
+  const ok = await Promise.all(list.map(([uid, p]) => {
+    const off = users.get(uid)?.data?.notifyPrefs?.notes?.bell === false;
+    return saveAlert(uid, { type: "note", event: "note.shared", title: `${who} shared a note with you`, body: `"${title || "Untitled"}" · ${p === "edit" ? "CAN EDIT" : "CAN VIEW"}`, noteId, fromUid: w.uid, ...(off ? { read: true, muted: true } : {}) });
+  }));
+  return ok.filter(Boolean).length;
 }
 
 export async function patchNote(w: NoteWho, b: Record<string, unknown>) {
@@ -149,8 +149,8 @@ export async function patchNote(w: NoteWho, b: Record<string, unknown>) {
   if (shared.length || "share" in b) { set["data.updatedAtISO"] = now.toISOString(); set["data.updatedByName"] = w.name; }
   set.updateTime = now;
   await TerminalDoc.updateOne({ _id: `notes/${id}` }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
-  if (alerts.length && users) await alertPeople(alerts, w, id, String(set["data.title"] ?? n.title ?? ""), users);
-  return { ok: true, alerted: alerts.length };
+  const alerted = alerts.length && users ? await alertPeople(alerts, w, id, String(set["data.title"] ?? n.title ?? ""), users) : 0;
+  return { ok: true, alerted, notAlerted: alerts.length - alerted };
 }
 
 export async function deleteNote(w: NoteWho, id: string) {

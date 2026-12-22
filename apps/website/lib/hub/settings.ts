@@ -4,7 +4,7 @@
  * Everything is checked here; unknown keys are dropped.
  */
 type U = Record<string, any>;
-export const EVENTS = ["message", "tag", "ticket", "bct", "op", "project", "rank", "note", "net", "staff"] as const;
+export const EVENTS = ["message", "invite", "tag", "ticket", "bct", "op", "project", "rank", "note", "net", "staff"] as const;
 export const KEYS = ["palette", "rail", "filter", "messages", "refresh", "toggle", "notes", "newNote", "lock", "settings", "help", "dnd"] as const;
 const one = <T extends string>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(v as T) ? (v as T) : d);
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
@@ -43,7 +43,7 @@ export function cleanSettings(b: U) {
       popup: bool(n.popup, true), windows: bool(n.windows, true), taskbar: bool(n.taskbar, true), edge: bool(n.edge, true), sound: bool(n.sound, false),
       dnd: one(n.dnd, ["off", "on", "night", "custom"], "off"), dndFrom: hhmm(n.dndFrom, "23:00"), dndTo: hhmm(n.dndTo, "08:00"),
       opMins: [5, 10, 15, 30, 60].includes(Number(n.opMins)) ? Number(n.opMins) : 15, newDevice: bool(n.newDevice, true), letOps: bool(n.letOps, true), preview: bool(n.preview, true),
-      ev: Object.fromEntries(EVENTS.map((e) => { const x = (ev[e] ?? {}) as U; return [e, { popup: bool(x.popup, e !== "bct"), bell: bool(x.bell, true), flash: bool(x.flash, e === "message" || e === "op" || e === "net") }]; })),
+      ev: Object.fromEntries(EVENTS.map((e) => { const x = (ev[e] ?? {}) as U; return [e, { popup: bool(x.popup, e !== "bct"), bell: bool(x.bell, true), flash: bool(x.flash, e === "message" || e === "invite" || e === "op" || e === "net") }]; })),
     },
     /** pinHash = PBKDF2 "salt.hash" made in the app — never the PIN. */
     security: { lock: one(S.lock, ["off", "5", "15", "60", "sleep"], "off"), pinHash: typeof S.pinHash === "string" && /^[0-9a-f]{32}\.[0-9a-f]{64}$/.test(S.pinHash) ? S.pinHash : "",

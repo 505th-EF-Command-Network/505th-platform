@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { TerminalDoc } from "@505th/db";
 import { can } from "@/lib/terminal/access";
 import { memberName, photoOf } from "@/lib/hub/members";
+import { saveAlert } from "@/lib/notify";
+import { viewFor } from "./view-core";
 
 /**
  * PROJECT TRACKER v2 (approved mock 2026-11-11) — shared by /api/hub/projects (app) and /api/terminal/projects (website).
@@ -33,10 +35,17 @@ const nowISO = () => new Date().toISOString();
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
-async function alert(uid: string, title: string, body: string) {
-  const id = autoId(), now = new Date();
-  await TerminalDoc.create({ _id: `notifications/${uid}/items/${id}`, parent: `notifications/${uid}/items`, docId: id, createTime: now, updateTime: now,
-    data: { type: "project", read: false, title, body, createdAt: now } }).catch(() => {});
+const alert = (uid: string, event: string, projectId: string, title: string, body: string, taskId?: string) =>
+  saveAlert(uid, { type: "project", event, projectId, ...(taskId ? { taskId } : {}), title, body });
+/** The invite was answered, cancelled or the project is gone → its 🔔 alert is done everywhere (also makes the Hub reload its menu number). */
+async function clearInvite(projectId: string, uid: string) {
+  await TerminalDoc.updateMany({ parent: `notifications/${uid}/items`, "data.event": "project.invited", "data.projectId": projectId }, { $set: { "data.read": true, updateTime: new Date() } })
+    .catch((e: Error) => console.error("[projects] invite alert not cleared:", e.message));
+}
+/** Invites waiting for this person's answer (menu number on Project Tracker). */
+export async function countInvites(w: Pick<Who, "uid" | "role" | "access">) {
+  if (!can(w.role, w.access, "proj")) return 0;
+  return TerminalDoc.countDocuments({ parent: P, "data.privacy": "invite", "data.members": { $elemMatch: { uid: w.uid, status: "pending" } } });
 }
 async function audit(w: Who, action: string, details: string) {
   const id = autoId(), now = new Date();
@@ -91,10 +100,14 @@ export async function listProjects(w: Who) {
     // Overdue alerts, once per task (checked whenever someone opens Projects).
     const late = p.tasks.filter((x) => !x.done && x.due && x.due < t && !x.overdueSent && x.assigneeUid);
     if (late.length) {
-      for (const x of late) await alert(x.assigneeUid, "⚠ Task overdue", `"${x.title}" in ${p.title} was due ${x.due}.`);
-      await TerminalDoc.updateOne({ _id: `${P}/${d.docId}` }, { $set: Object.fromEntries(p.tasks.map((x, i) => [x, i] as const).filter(([x]) => late.includes(x)).map(([, i]) => [`data.tasks.${i}.overdueSent`, true])) });
+      // Claim the task by its id first (its place in the list can change), so two people opening Projects together send one alert.
+      const mark = (x: Task, from: boolean) => TerminalDoc.updateOne({ _id: `${P}/${d.docId}`, "data.tasks": { $elemMatch: { id: x.id, done: false, due: x.due, assigneeUid: x.assigneeUid, overdueSent: from ? true : { $ne: true } } } }, { $set: { "data.tasks.$.overdueSent": !from, updateTime: new Date() } });
+      for (const x of late) {
+        if (!(await mark(x, false)).modifiedCount) continue;
+        if (!(await alert(x.assigneeUid, "project.overdue", String(d.docId), "⚠ Task overdue", `"${x.title}" in ${p.title} was due ${x.due}.`, x.id))) await mark(x, true); // not saved → try again next time
+      }
     }
-    out.push({ id: String(d.docId), ...p, myRole: roleIn(p, w.uid), version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
+    out.push({ id: String(d.docId), ...viewFor(p, w.uid), myRole: roleIn(p, w.uid), version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
   }
   out.sort((a, b) => b.updatedAtISO.localeCompare(a.updatedAtISO));
   return {
@@ -136,6 +149,8 @@ export async function projectAction(w: Who, b: U) {
   const action = String(b?.action ?? "");
   const ppl = new Map((await people()).map((u) => [u.id, u]));
   const nameOf = (uid: string) => (ppl.get(uid) ? memberName(ppl.get(uid)!) : "Someone");
+  /** Send one alert; if it can't be saved, the person who did the action is told. */
+  const tell = async (...a: Parameters<typeof alert>) => { if (!(await alert(...a))) return `Saved, but the alert to ${nameOf(a[0])} didn't send. Message them yourself.`; };
   const act = (p: Project, icon: string, text: string) => p.activity.push({ atISO: nowISO(), icon, text });
 
   if (action === "create") {
@@ -152,8 +167,9 @@ export async function projectAction(w: Who, b: U) {
   }
 
   const id = String(b.id ?? "");
-  let after: (() => Promise<void>) | null = null;
+  let after: (() => Promise<string | void>) | null = null;
   const res = await change(id, async (p) => {
+    after = null; // change() can run this again after a save clash — forget the first try's alert
     const r = roleIn(p, w.uid);
     if (!r) throw new ProjError("Project not found.", 404);
     const owner = r === "owner";
@@ -167,7 +183,7 @@ export async function projectAction(w: Who, b: U) {
         const m = p.members.find((x) => x.uid === w.uid)!;
         if (b.accept === true) { m.status = "active"; act(p, "👥", `${w.name} joined the team`); }
         else { p.members = p.members.filter((x) => x.uid !== w.uid); act(p, "✕", `${w.name} declined the invite`); }
-        after = () => alert(p.ownerUid, b.accept === true ? "✓ Invite accepted" : "✕ Invite declined", `${w.name} ${b.accept === true ? "joined" : "declined"} ${p.title}.`);
+        after = async () => { await clearInvite(id, w.uid); return tell(p.ownerUid, b.accept === true ? "project.joined" : "project.declined", id, b.accept === true ? "✓ Invite accepted" : "✕ Invite declined", `${w.name} ${b.accept === true ? "joined" : "declined"} ${p.title}.`); };
         return b.accept === true ? "You joined the project" : "Invite declined";
       }
       case "update": {
@@ -197,7 +213,11 @@ export async function projectAction(w: Who, b: U) {
         if (!sent.length) throw new ProjError("They're already in the team.");
         act(p, "👥", `${w.name} invited ${sent.map(nameOf).join(", ")}`);
         const msg = str(b.message, 300);
-        after = async () => { for (const uid of sent) await alert(uid, "👥 Project invite", `${w.name} invited you to ${p.title}.${msg ? ` “${msg}”` : ""} Open Projects to accept.`); };
+        after = async () => {
+          const failed: string[] = [];
+          for (const uid of sent) if (!(await alert(uid, "project.invited", id, "👥 Project invite", `${w.name} invited you to ${p.title}.${msg ? ` “${msg}”` : ""} Open Projects to accept.`))) failed.push(nameOf(uid));
+          if (failed.length) return `Invite saved, but the alert to ${failed.join(", ")} didn't send. Message them yourself.`;
+        };
         return `${sent.length} invite${sent.length === 1 ? "" : "s"} sent`;
       }
       case "member": {
@@ -208,6 +228,7 @@ export async function projectAction(w: Who, b: U) {
           p.members = p.members.filter((x) => x.uid !== m.uid);
           p.tasks.forEach((t) => { if (t.assigneeUid === m.uid) t.assigneeUid = ""; });
           act(p, "➖", `${w.name} removed ${nameOf(m.uid)}`);
+          if (m.status === "pending") after = () => clearInvite(id, m.uid);
           return "Removed from the team";
         }
         m.role = b.role === "viewer" ? "viewer" : "editor";
@@ -221,7 +242,7 @@ export async function projectAction(w: Who, b: U) {
         p.members.push({ uid: p.ownerUid, role: "editor", status: "active", invitedBy: m.uid, atISO: nowISO() });
         p.ownerUid = m.uid;
         act(p, "★", `${w.name} handed ownership to ${nameOf(m.uid)}`);
-        after = () => alert(m.uid, "★ You own a project now", `${w.name} handed ${p.title} to you.`);
+        after = () => tell(m.uid, "project.owner", id, "★ You own a project now", `${w.name} handed ${p.title} to you.`);
         return "Ownership handed over";
       }
       case "leave": {
@@ -238,7 +259,7 @@ export async function projectAction(w: Who, b: U) {
         const nt: Task = { id: autoId(), title: t.title!, done: false, doneAtISO: null, assigneeUid: t.assigneeUid ?? "", due: t.due ?? "", priority: t.priority ?? "med", parent: t.parent ?? null, createdBy: w.uid };
         p.tasks.push(nt);
         act(p, "＋", `${w.name} added "${nt.title}"`);
-        if (nt.assigneeUid && nt.assigneeUid !== w.uid) after = () => alert(nt.assigneeUid, "☑ Task for you", `${w.name} gave you "${nt.title}" in ${p.title}${nt.due ? ` — due ${nt.due}` : ""}.`);
+        if (nt.assigneeUid && nt.assigneeUid !== w.uid) after = () => tell(nt.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${nt.title}" in ${p.title}${nt.due ? ` — due ${nt.due}` : ""}.`, nt.id);
         return "Task added";
       }
       case "task.update": {
@@ -251,7 +272,7 @@ export async function projectAction(w: Who, b: U) {
           if (t.done) { p.tasks.filter((x) => x.parent === t.id).forEach((x) => { x.done = true; x.doneAtISO ||= nowISO(); }); }
           act(p, t.done ? "✓" : "↺", `${w.name} ${t.done ? "finished" : "reopened"} "${t.title}"`);
         }
-        if (t.assigneeUid && t.assigneeUid !== before && t.assigneeUid !== w.uid) after = () => alert(t.assigneeUid, "☑ Task for you", `${w.name} gave you "${t.title}" in ${p.title}${t.due ? ` — due ${t.due}` : ""}.`);
+        if (t.assigneeUid && t.assigneeUid !== before && t.assigneeUid !== w.uid) after = () => tell(t.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${t.title}" in ${p.title}${t.due ? ` — due ${t.due}` : ""}.`, t.id);
         return "Task saved";
       }
       case "task.delete": {
@@ -291,7 +312,11 @@ export async function projectAction(w: Who, b: U) {
         p.comments.push({ id: autoId(), uid: w.uid, text, atISO: nowISO() });
         p.comments = p.comments.slice(-200);
         const tagged = [...new Set((Array.isArray(b.mentions) ? b.mentions : []).map(String))].filter((u) => u !== w.uid && memberOk(u)).slice(0, 20);
-        if (tagged.length) after = async () => { for (const u of tagged) await alert(u, "💬 You were tagged", `${w.name} in ${p.title}: “${text.slice(0, 120)}”`); };
+        if (tagged.length) after = async () => {
+          const failed: string[] = [];
+          for (const u of tagged) if (!(await alert(u, "project.mentioned", id, "💬 You were tagged", `${w.name} in ${p.title}: “${text.slice(0, 120)}”`))) failed.push(nameOf(u));
+          if (failed.length) return `Comment posted, but the alert to ${failed.join(", ")} didn't send. Message them yourself.`;
+        };
         return "Comment posted";
       }
       case "comment.delete": {
@@ -304,8 +329,8 @@ export async function projectAction(w: Who, b: U) {
       default: throw new ProjError("Unknown action.");
     }
   });
-  if (after) await (after as () => Promise<void>)();
-  return { ok: true, msg: res.msg };
+  const note = after ? await (after as () => Promise<string | void>)() : undefined;
+  return { ok: true, msg: note || res.msg, ...(note ? { warn: true } : {}) }; // warn = saved, but someone wasn't alerted: always show it
 }
 
 /** Delete — owner only. */
@@ -316,6 +341,7 @@ export async function deleteProject(w: Who, id: string) {
   if (!p || roleIn(p, w.uid) === null) throw new ProjError("Project not found.", 404);
   if (p.ownerUid !== w.uid) throw new ProjError("Only the owner can delete the project.", 403);
   await TerminalDoc.deleteOne({ _id: `${P}/${id}` });
+  for (const m of p.members) if (m.status === "pending") await clearInvite(id, m.uid);
   await audit(w, "PROJECT DELETED", `${p.title} — via ${w.source}`);
   return { ok: true, msg: "Project deleted" };
 }

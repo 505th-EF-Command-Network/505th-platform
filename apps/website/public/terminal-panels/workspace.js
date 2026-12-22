@@ -277,7 +277,7 @@ function openShare() {
       try {
         const r = await api("PATCH", { id: cur, share: shareDraft });
         closeModal();
-        notify(`✓ SHARING SAVED${r.alerted ? ` — ${r.alerted} ALERTED` : ""}`);
+        notify(`✓ SHARING SAVED${r.alerted ? ` — ${r.alerted} ALERTED` : ""}${r.notAlerted ? ` — ${r.notAlerted} ALERT(S) NOT SENT, MESSAGE THEM` : ""}`);
         await loadNotes();
       } catch (err) { notify("NOT SAVED: " + err.message, 1); }
     }

@@ -1,3 +1,12 @@
+505th Command Network v0.4.26
+- Clicking an alert (🔔 list, Dashboard or pop-up) now opens the exact project or note
+- Invites have their own switch in Notifications & Sounds, and the Hub reminds you once at start if an invite is waiting
+- Red numbers in the menu on Project Tracker (unanswered invites) and Notes (newly shared with you)
+- Do not disturb times now use your own time zone, not UK time
+- Fixed: a project invite could show another person's message and role
+- Fixed: before you accept an invite, the project's tasks, comments and images are no longer sent to your PC
+- Fixed: old unread alerts dropped out of the 🔔 list
+
 505th Command Network v0.4.25
 - New: 📦 Modlist (Cortana Command, Developer / Command) — import the Arma 3 Launcher preset, see added / removed mods, Discord preview, optional @Aux Mod Updates ping, post
 - Modlist: "Use last exported preset" finds the newest preset in Downloads / Documents / Desktop; Current List with search + download; History of past posts with re-download

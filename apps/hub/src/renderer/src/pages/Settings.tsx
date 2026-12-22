@@ -253,8 +253,8 @@ function Notifs({ s, onChange }: P) {
         <Seg v={n.dnd} label="Do not disturb" opts={[["off", "OFF"], ["on", "ALWAYS"], ["night", "NIGHT"], ["custom", "CUSTOM"]]} onChange={(v) => set({ dnd: v })} /></Row>
       {(n.dnd === "night" || n.dnd === "custom") && <div className="border-b border-white/5 px-3.5 py-2.5"><div className="relative h-3 bg-white/5" aria-hidden="true">
         {(pct(from) <= pct(to) ? [[pct(from), pct(to)]] : [[pct(from), 100], [0, pct(to)]]).map(([a, b], i) => <div key={i} className="absolute top-0 h-3 bg-bad/40" style={{ left: `${a}%`, width: `${b! - a!}%` }} />)}
-        <div className="absolute -top-0.5 h-4 w-0.5 bg-cyan" style={{ left: `${pct(new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }))}%` }} /></div>
-        <div className="mt-1 flex justify-between text-[9.5px] text-dimmer"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00 UK</span></div></div>}
+        <div className="absolute -top-0.5 h-4 w-0.5 bg-cyan" style={{ left: `${pct(new Date().toLocaleTimeString("en-GB", { timeZone: myTz(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }))}%` }} /></div>
+        <div className="mt-1 flex justify-between text-[9.5px] text-dimmer"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00 YOUR TIME</span></div></div>}
       <Row t="Let event alerts through" d="Events starting still pop up during do not disturb"><Toggle on={n.letOps} onChange={(v) => set({ letOps: v })} label="Let event alerts through" /></Row>
     </Group>
     <Group t="HOW">

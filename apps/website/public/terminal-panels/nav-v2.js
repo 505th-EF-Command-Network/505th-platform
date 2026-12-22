@@ -203,6 +203,8 @@ async function loadAccess() {
   applyAccess();
   // One page's error must not stop the others getting access (2026-11-11 fix).
   listeners.splice(0).forEach((fn) => { try { fn(me); } catch (e) { console.error("onAccess listener failed", e); } });
+  counts();
+  openHash();
 }
 
 function wrapShowPanel() {
@@ -217,7 +219,43 @@ function wrapShowPanel() {
   window.showPanel = wrapped;
 }
 
+/* ───────── numbers on the menu: unanswered project invites + notes shared with you ───────── */
+function badge(panel, n) {
+  const l = document.querySelector(`#sidebar .sub-link[data-panel="${panel}"]`);
+  if (!l) return;
+  let b = l.querySelector(".nv2-n");
+  if (!n) return void b?.remove();
+  if (!b) { b = document.createElement("span"); b.className = "nv2-n"; l.append(" ", b); }
+  b.textContent = n > 9 ? "9+" : n;
+  b.setAttribute("aria-label", `${n} new`);
+}
+let cntT = null;
+function counts() {
+  badge("panel-notes", window.__noteShares || 0);
+  clearTimeout(cntT);
+  cntT = setTimeout(async () => {
+    if (!me?.access.proj || document.hidden) return;
+    const r = await fetch("/api/terminal/projects?count=1", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (r) badge("panel-projects", r.invites || 0);
+  }, 800);
+}
+
+/** /terminal#panel-projects/<id> → open that page (and that project / note). Phone alerts use these links. */
+let shown = false; // the original page has opened its Dashboard (it does that last, so a link must wait for it)
+function openHash() {
+  if (!me || !shown) return;
+  const m = /^#(panel-[a-z0-9-]{1,40})(?:\/([A-Za-z0-9_-]{1,64}))?$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (m[1] === "panel-msg2" && window.openMessagesV2) return window.openMessagesV2();
+  if (!document.getElementById(m[1])) return;
+  window.showPanel?.(m[1]);
+  const kind = { "panel-projects": "project", "panel-notes": "note" }[m[1]];
+  if (kind && m[2]) window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind, id: m[2] } }));
+}
+
 const CSS = `
+#sidebar .nv2-n{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#ff4d4d;color:#000;font-size:10px;line-height:16px;text-align:center;letter-spacing:0}
 #sidebar .nv2-label{color:rgba(0,217,255,.7);font-size:8px;letter-spacing:2px;padding:8px 0 2px 8px}
 #sidebar .nav-item.cmdg>.nav-header{color:#f59e0b}
 #sidebar .nav-item.cmdg .nv2-label{color:rgba(245,158,11,.65)}
@@ -232,9 +270,13 @@ addCss("navV2", CSS);
 onReady(() => {
   wrapShowPanel();
   loadAccess();
+  addEventListener("bell:unread", counts);
+  addEventListener("ws:counts", counts);
+  addEventListener("hashchange", openHash);
   // The original page applies its own role visibility after sign-in; re-apply ours after it.
   addEventListener("terminal:ready", () => {
     wrapShowPanel();
     applyAccess();
+    setTimeout(() => { shown = true; openHash(); }, 0);
   });
 });

@@ -219,7 +219,7 @@ function Shell({ net }: { net: NetState }) {
     <div className="flex h-full flex-col">
       <Guard label="Top bar" small><TopBar sum={data} ov={ov} net={net} access={data.me.access} page={page === "dashboard" ? "Dashboard" : PAGES[page] ?? page} onPage={setPage} onRefresh={refresh} msgOpen={page === "panel-msg2"} onToggleMsg={toggleMessages} /></Guard>
       <UpdateBanner />
-      {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("alerts"); }} onClose={() => setAway(0)} />}
+      {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("dashboard"); }} onClose={() => setAway(0)} />}
       <div className="flex min-h-0 flex-1">
         <SideNav sum={data} ov={ov} page={page} onPage={setPage} onHover={preload} prefs={settings && settings.look.side !== "full" ? { ...navP, rail: true } : navP} onPrefs={(n) => { setNav(n); save({ nav: n }); }}
           onStatus={(s) => void setStatus(s)} onMyFile={() => setMyFile(true)} onSignOut={() => void window.cn.auth.logout()} version={version} />

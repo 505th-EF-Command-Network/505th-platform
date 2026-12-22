@@ -5,8 +5,8 @@ import type { AppSettings, NotifyEvent, ShortcutId, Summary } from "../../preloa
  * quiet hours and the alert sound. Saved to the account through /api/hub/prefs (checked again by the website).
  */
 export const EVENTS: [NotifyEvent, string, string][] = [
-  ["message", "💬", "Direct message"], ["tag", "@", "Tagged (projects, chats)"], ["ticket", "🎫", "Ticket waiting on staff"], ["bct", "✚", "Recruit waiting for BCT"],
-  ["op", "⚑", "Event starting soon"], ["project", "☷", "Project invite / task / overdue"], ["rank", "★", "My rank / role / medal / account"],
+  ["message", "💬", "Direct message"], ["invite", "👥", "Invite to a project / note shared with you"], ["tag", "@", "Tagged (projects, chats)"], ["ticket", "🎫", "Ticket waiting on staff"], ["bct", "✚", "Recruit waiting for BCT"],
+  ["op", "⚑", "Event starting soon"], ["project", "☷", "Project task / overdue"], ["rank", "★", "My rank / role / medal / account"],
   ["note", "📝", "Note reminder"], ["net", "📡", "Network Status (Cortana / website down)"], ["staff", "🖥", "Staff opened the Hub / website Terminal"],
 ];
 /** Shortcut groups for My Shortcuts. "anywhere" = works even when the Hub is hidden. */
@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   look: { theme: "cyan", accent: "", platoon: false, nightAuto: false, nightFrom: "22:00", nightTo: "07:00", glow: 50, corners: "sharp", bg: "grid", bgUrl: "", bgBlur: 6, bgDark: 70, cards: 100, side: "full", density: "normal", cb: false },
   a11y: { style: "edge", color: "#f59e0b", until: false, safe: false, stay: false, away: true, soundText: true, plain: false, easyFont: false, lines: "normal", focus: false, big: false, moreTime: false, reader: false },
   notify: { popup: true, windows: true, taskbar: true, edge: true, sound: false, dnd: "off", dndFrom: "23:00", dndTo: "08:00", opMins: 15, newDevice: true, letOps: true, preview: true,
-    ev: Object.fromEntries(EVENTS.map(([e]) => [e, { popup: e !== "bct", bell: true, flash: e === "message" || e === "op" || e === "net" }])) as AppSettings["notify"]["ev"] },
+    ev: Object.fromEntries(EVENTS.map(([e]) => [e, { popup: e !== "bct", bell: true, flash: e === "message" || e === "invite" || e === "op" || e === "net" }])) as AppSettings["notify"]["ev"] },
   security: { lock: "off", pinHash: "", streamer: false, alerts: true },
   devices: { max: 3, idleDays: 30, trusted: [] },
   sounds: { vol: 70, map: { message: "radio", op: "klaxon", ticket: "ping", staff: "ping" }, mine: [] },
@@ -126,6 +126,9 @@ export const isKey = (e: KeyboardEvent, id: ShortcutId) => !current.keysOff.incl
 
 /** Which setting an alert belongs to (from its type / title). */
 export function alertKind(a: Summary["alerts"][number]): NotifyEvent {
+  if (a.event === "project.invited" || a.event === "note.shared") return "invite";
+  if (a.event === "project.mentioned") return "tag";
+  if (a.event?.startsWith("project.")) return "project";
   const t = `${a.type} ${a.title}`.toLowerCase();
   if (a.type === "staff_online") return "staff";
   if (/tagged|mention/.test(t)) return "tag";
@@ -139,14 +142,13 @@ export function alertKind(a: Summary["alerts"][number]): NotifyEvent {
   return "rank";
 }
 
-/** Do not disturb: on = always (tray toggle), night = 23:00–08:00, custom = your own times (UK time). */
+/** Do not disturb: on = always (tray toggle), night = 23:00–08:00, custom = your own times. Uses YOUR time zone (Settings → Time & Region, else this PC). */
 export function quietNow(s: AppSettings) {
   const n = s.notify;
   if (n.dnd === "off") return false;
   if (n.dnd === "on") return true;
   const [from, to] = n.dnd === "night" ? ["23:00", "08:00"] : [n.dndFrom, n.dndTo];
-  const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return from <= to ? now >= from! && now < to! : now >= from! || now < to!;
+  return inRange(from!, to!, myTz());
 }
 
 /** Built-in alert sounds (made in the page — no files). */

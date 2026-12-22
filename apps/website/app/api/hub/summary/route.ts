@@ -1,6 +1,7 @@
 import { HubSession, Member, TerminalDoc } from "@505th/db";
 import { staffUsage } from "@/lib/hub/staff-usage";
 import { getHubActor, hubJson } from "@/lib/hub/auth";
+import { countInvites } from "@/lib/projects/core";
 import { effectiveAccess, hasTerminal, roleLevel } from "@/lib/terminal/access";
 
 export const dynamic = "force-dynamic";
@@ -31,15 +32,25 @@ export async function GET(req: Request) {
   const a = await getHubActor(req);
   if (!a) return hubJson({ error: "unauthenticated" }, 401);
   const now = Date.now();
-  const [users, pres, evs, alerts, bot, dlDoc, spDoc] = await Promise.all([
+  const inbox = { parent: `notifications/${a.uid}/items`, "data.muted": { $ne: true } };
+  const [users, pres, evs, recent, unread, asks, invites, bot, dlDoc, spDoc] = await Promise.all([
     TerminalDoc.find({ parent: "users" }, { docId: 1, data: 1 }).lean(),
     TerminalDoc.find({ parent: "presence_sessions" }, { data: 1 }).lean(),
     TerminalDoc.find({ parent: "community_events" }, { docId: 1, data: 1 }).lean(),
-    TerminalDoc.find({ parent: `notifications/${a.uid}/items` }, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).limit(20).lean(),
+    TerminalDoc.find(inbox, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).limit(20).lean(),
+    // Unread ones are always sent too, so an old unanswered invite can't drop out of the 🔔 list.
+    TerminalDoc.find({ ...inbox, "data.read": { $ne: true } }, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).limit(100).lean(),
+    // Unread invites on their own, so 100+ other unread alerts can't push them out.
+    TerminalDoc.find({ ...inbox, "data.read": { $ne: true }, "data.event": { $in: ["project.invited", "note.shared"] } }, { docId: 1, data: 1 }).sort({ "data.createdAt": -1 }).lean(),
+    countInvites(a),
     TerminalDoc.findById("bot_status/cortana", { data: 1 }).lean(),
     TerminalDoc.findById("bot_status/discord_live", { data: 1 }).lean(),
     TerminalDoc.findById("bot_status/staff_presence", { data: 1 }).lean(),
   ]);
+  const have = new Set(recent.map((n) => n.docId));
+  // All three are newest first, and each next list only adds older ones.
+  const alerts = [...recent, ...[...unread, ...asks].filter((n) => !have.has(n.docId) && !!have.add(n.docId))];
+  const noteShares = asks.filter((n) => (n.data as U)?.event === "note.shared").length;
   // Discord voice (fresh = Cortana wrote it in the last 5 min) + Discord status (presence intent on) — same as the website STAFF ONLINE widget.
   const dl = ((dlDoc as U | null)?.data ?? {}) as U, sp = ((spDoc as U | null)?.data ?? {}) as U;
   const voiceOf = new Map<string, string>();
@@ -113,7 +124,10 @@ export async function GET(req: Request) {
       access: effectiveAccess(a.role, a.access),
     },
     ops,
-    alerts: alerts.map((n) => { const d = (n.data ?? {}) as U; return { id: n.docId, type: d.type || "", title: d.title || "", body: d.body || "", read: !!d.read, at: d.createdAt ?? null }; }),
+    alerts: alerts.map((n) => { const d = (n.data ?? {}) as U; return { id: n.docId, type: d.type || "", title: d.title || "", body: d.body || "", read: !!d.read, at: d.createdAt ?? null,
+      event: d.event || "", projectId: d.projectId || "", noteId: d.noteId || "" }; }),
+    /** Numbers in the side menu. */
+    counts: { projects: invites, notes: noteShares },
     staff,
     system: { cortana: { online: cortanaOnline, pingMs: b.pingMs ?? null }, website: true },
     at: new Date().toISOString(),

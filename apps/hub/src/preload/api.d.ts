@@ -35,7 +35,10 @@ export type Summary = {
   me: { uid: string; name: string; role: string; rank: string; platoon: string; attendance: number; pt: number; opsAttended: number; opsEligible: number; status: MyStatus; access: Record<string, boolean> };
   ops: { id: string; title: string; startAtISO: string; opType: string; signedUp: number; mine: string | null; myChoice: string | null; myWaiting: boolean; open: boolean; linked: boolean;
     buttons: { key: string; emoji: string; label: string; style: string; limit: number; count: number; waiting: number }[] }[];
-  alerts: { id: string; type: string; title: string; body: string; read: boolean; at: unknown }[];
+  /** event / projectId / noteId: what happened and what to open (missing from a website older than Hub 0.4.26). */
+  alerts: { id: string; type: string; title: string; body: string; read: boolean; at: unknown; event?: string; projectId?: string; noteId?: string }[];
+  /** Side menu numbers: unanswered project invites, notes newly shared with you. */
+  counts?: { projects: number; notes: number };
   staff: StaffRow[];
   system: { cortana: { online: boolean; pingMs: number | null }; website: boolean };
   at: string;
@@ -71,7 +74,7 @@ export type BctPerson = { id: string; fullName: string; name: string; pfcName: s
   recruitSource: string; timezone: string; registeredAt: string; approvedAt: string; approvedBy: string; deniedAt: string; deniedBy: string; denyReason: string };
 export type BctData = { pending: BctPerson[]; approved: BctPerson[]; denied: BctPerson[]; thisMonth: number; avg: string; instructors: string[]; sources: string[]; denyReasons: string[]; canAct: boolean };
 export type HubPrefs = { dash?: [string, number][]; nav?: { order: string[]; hidden: string[]; pins: string[]; closed: string[]; rail: boolean }; settings?: AppSettings };
-export type NotifyEvent = "message" | "tag" | "ticket" | "bct" | "op" | "project" | "rank" | "note" | "net" | "staff";
+export type NotifyEvent = "message" | "invite" | "tag" | "ticket" | "bct" | "op" | "project" | "rank" | "note" | "net" | "staff";
 export type ShortcutId = "palette" | "rail" | "filter" | "messages" | "refresh" | "toggle" | "notes" | "newNote" | "lock" | "settings" | "help" | "dnd";
 /** My Settings / My Notifications / My Shortcuts — same shape as website lib/hub/settings.ts. */
 export type AppSettings = {
@@ -223,7 +226,7 @@ declare global {
         network(mon: string, range: string): Promise<NetDetail | { error: string }>;
         networkAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string; id?: string }>;
         notes(): Promise<NotesData | { error: string }>;
-        notesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; alerted?: number }>;
+        notesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; alerted?: number; notAlerted?: number }>;
         hubAccess(): Promise<HubAccessData | { error: string }>;
         hubAccessAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
         policy(): Promise<{ version: string; accepted: boolean; atISO: string } | { error: string }>;
@@ -259,7 +262,7 @@ declare global {
         officersAction(body: Record<string, unknown>): Promise<{ ok?: boolean; saved?: number; error?: string }>;
         roles(): Promise<RaData | { error: string }>;
         rolesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; changed?: number; error?: string }>;
-        projectsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string }>;
+        projectsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean }>;
         sendAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
         setStatus(s: { state: string; note?: string; untilISO?: string | null }): Promise<{ ok?: boolean; error?: string }>;
       };

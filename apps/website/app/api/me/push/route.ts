@@ -14,14 +14,16 @@ const json = (b: unknown, s = 200) => NextResponse.json(b, { status: s, headers:
  *   POST { action: "subscribe", sub, name } · { action: "remove", id } · { action: "enable", id, on } · { action: "prefs", prefs } · { action: "sounds", sounds } · { action: "test" }
  * Phones live in push_subs/<id>; Cortana (push.ts) does the sending. VAPID_PUBLIC_KEY is public; the private key is only on the bot server.
  */
-const KINDS = ["message", "tag", "op", "event", "ticket", "bct", "project", "rank", "note", "net", "staff"] as const;
-const DEF_EV: Record<string, boolean> = { message: true, tag: true, op: true, event: false, ticket: true, bct: false, project: false, rank: true, note: true, net: true, staff: true };
+const KINDS = ["message", "invite", "tag", "op", "event", "ticket", "bct", "project", "rank", "note", "net", "staff"] as const;
+const DEF_EV: Record<string, boolean> = { message: true, invite: true, tag: true, op: true, event: false, ticket: true, bct: false, project: false, rank: true, note: true, net: true, staff: true };
 const hhmm = (v: unknown, d: string) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d);
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
+/** A real time zone name ("America/Los_Angeles") or "". Quiet time uses it. */
+const zone = (v: unknown) => { if (typeof v !== "string" || !v || v.length > 60) return ""; try { new Intl.DateTimeFormat("en-GB", { timeZone: v }); return v; } catch { return ""; } };
 function cleanPrefs(b: U = {}) {
   const ev = (b.ev ?? {}) as U;
   return { ev: Object.fromEntries(KINDS.map((k) => [k, bool(ev[k], DEF_EV[k]!)])), quiet: ["off", "night", "custom"].includes(b.quiet) ? b.quiet : "night",
-    from: hhmm(b.from, "23:00"), to: hhmm(b.to, "08:00"), letOps: bool(b.letOps, true), preview: bool(b.preview, true), badge: bool(b.badge, true), skipHub: bool(b.skipHub, true) };
+    from: hhmm(b.from, "23:00"), to: hhmm(b.to, "08:00"), letOps: bool(b.letOps, true), preview: bool(b.preview, true), badge: bool(b.badge, true), skipHub: bool(b.skipHub, true), tz: zone(b.tz) };
 }
 const SOUND_IDS = ["radio", "unsc", "chime", "ping", "klaxon", "none"];
 const cloud = (v: unknown) => typeof v === "string" && /^https:\/\/res\.cloudinary\.com\/[\w./%-]+$/.test(v);
@@ -45,7 +47,7 @@ const phonesOf = async (uid: string) => ((await TerminalDoc.find({ parent: "push
 export async function GET() {
   const me = await who();
   if (!me) return json({ error: "unauthenticated" }, 401);
-  return json({ publicKey: process.env.VAPID_PUBLIC_KEY ?? "", phones: await phonesOf(me.uid), prefs: cleanPrefs(me.data.phonePrefs), sounds: cleanSounds(me.data.soundPrefs) });
+  return json({ publicKey: process.env.VAPID_PUBLIC_KEY ?? "", phones: await phonesOf(me.uid), prefs: cleanPrefs({ ...(me.data.phonePrefs ?? {}), tz: me.data.phonePrefs?.tz || me.data.tz }), sounds: cleanSounds(me.data.soundPrefs) });
 }
 
 export async function POST(req: NextRequest) {
@@ -75,6 +77,11 @@ export async function POST(req: NextRequest) {
     case "prefs":
       await TerminalDoc.updateOne({ _id: `users/${me.uid}` }, { $set: { "data.phonePrefs": cleanPrefs(b.prefs), updateTime: now } });
       return json({ ok: true });
+    case "tz": { // only the time zone, so opening the page doesn't change any other choice
+      const t = zone(b.tz);
+      if (t) await TerminalDoc.updateOne({ _id: `users/${me.uid}` }, { $set: { "data.phonePrefs.tz": t, updateTime: now } });
+      return json({ ok: true });
+    }
     case "sounds":
       await TerminalDoc.updateOne({ _id: `users/${me.uid}` }, { $set: { "data.soundPrefs": cleanSounds(b.sounds), updateTime: now } });
       return json({ ok: true });

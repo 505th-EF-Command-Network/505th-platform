@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjData, Proj, ProjTask } from "../../../preload/api";
 import { askBox } from "../components/Confirm";
+import { useOpenItem } from "../openItem";
 
 /**
  * WORKSPACE → PROJECTS v2 in the app (approved mock 2026-11-11). Same data + rules as the website (lib/projects/core.ts).
@@ -39,11 +40,13 @@ export function Projects() {
     return () => { off(); clearTimeout(t); };
   }, [load]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
+  // Alert clicked → that project. An unanswered invite shows its ACCEPT / DECLINE bar; accepting then opens it.
+  useOpenItem("project", (id) => { setInvite(false); setOpen(id); void load(); });
   const run = async (body: Record<string, unknown>, quiet = false) => {
     setBusy(true);
     const r = await window.cn.hub.projectsAction(body);
     setBusy(false);
-    if (r.error) setToast([r.error, false]); else if (!quiet) setToast([String(r.msg).toUpperCase(), true]);
+    if (r.error) setToast([r.error, false]); else if (r.warn) setToast([String(r.msg), false]); else if (!quiet) setToast([String(r.msg).toUpperCase(), true]);
     await load();
     return r;
   };
@@ -52,15 +55,15 @@ export function Projects() {
 
   if (error && !d) return <main className="grid flex-1 place-items-center text-[13px] text-bad">⚠ {error}</main>;
   if (!d) return <main className="grid flex-1 place-items-center text-[12px] tracking-[2px] text-dim">LOADING…</main>;
-  const cur = d.projects.find((p) => p.id === open);
+  const cur = d.projects.find((p) => p.id === open && p.myRole !== "pending");
   const Av = ({ uid, s = 24 }: { uid: string; s?: number }) => <i title={name(uid)} className="grid shrink-0 place-items-center rounded-full font-bold not-italic text-black" style={{ width: s, height: s, fontSize: s * 0.36, background: col(uid) }}>{ini(name(uid))}</i>;
   const btn = "border border-cyan/30 px-3 py-1.5 text-[10.5px] tracking-[1.5px] text-white hover:bg-cyan/10 disabled:opacity-40";
   const go = "border border-cyan bg-cyan/10 px-3.5 py-1.5 text-[11px] tracking-[2px] text-cyan disabled:opacity-40";
 
   return (
     <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Projects">
-      {!cur ? <Wall d={d} filter={filter} setFilter={setFilter} q={q} setQ={setQ} onOpen={setOpen} onNew={() => setForm({ privacy: "invite", priority: "med", status: "planning", category: "Operations" })} Av={Av} />
-        : <Detail p={cur} d={d} busy={busy} run={run} name={name} Av={Av} btn={btn} go={go} onBack={() => setOpen(null)} onEdit={() => setForm(cur)} onInvite={() => setInvite(true)} setToast={setToast} />}
+      {!cur ? <Wall d={d} reload={load} hot={open} onMsg={(m, ok) => setToast([m, ok])} filter={filter} setFilter={setFilter} q={q} setQ={setQ} onOpen={setOpen} onNew={() => setForm({ privacy: "invite", priority: "med", status: "planning", category: "Operations" })} Av={Av} />
+        : <Detail key={cur.id} p={cur} d={d} busy={busy} run={run} name={name} Av={Av} btn={btn} go={go} onBack={() => setOpen(null)} onEdit={() => setForm(cur)} onInvite={() => setInvite(true)} setToast={setToast} />}
       {form && <ProjForm p={form} cats={d.categories} busy={busy} btn={btn} go={go} onClose={() => setForm(null)}
         onSave={async (v) => { const r = await run(form.id ? { action: "update", id: form.id, ...v } : { action: "create", ...v }); if (!r.error) { setForm(null); if (r.id) setOpen(r.id); } }} setToast={setToast} />}
       {invite && cur && <Invite p={cur} d={d} busy={busy} btn={btn} go={go} Av={Av} onClose={() => setInvite(false)}
@@ -72,14 +75,14 @@ export function Projects() {
 
 type AvT = (p: { uid: string; s?: number }) => React.JSX.Element;
 
-function Wall(p: { d: ProjData; filter: string; setFilter: (f: string) => void; q: string; setQ: (s: string) => void; onOpen: (id: string) => void; onNew: () => void; Av: AvT }) {
+function Wall(p: { d: ProjData; reload: () => Promise<void>; hot: string | null; onMsg: (m: string, ok: boolean) => void; filter: string; setFilter: (f: string) => void; q: string; setQ: (s: string) => void; onOpen: (id: string) => void; onNew: () => void; Av: AvT }) {
   const { d } = p;
   const t = today();
   const live = d.projects.filter((x) => x.myRole !== "pending");
   const allTasks = live.flatMap((x) => x.tasks);
   const week = new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
   const invites = d.projects.filter((x) => x.myRole === "pending");
-  const list = d.projects.filter((x) => (p.filter === "all" ? x.myRole !== "pending" : p.filter === "mine" ? x.myRole === "owner" : p.filter === "invited" ? x.myRole !== "owner" : x.status === p.filter && x.myRole !== "pending")
+  const list = d.projects.filter((x) => (p.filter === "all" ? x.myRole !== "pending" : p.filter === "mine" ? x.myRole === "owner" : p.filter === "invited" ? x.myRole !== "owner" && x.myRole !== "pending" : x.status === p.filter && x.myRole !== "pending")
     && (x.title + " " + x.description).toLowerCase().includes(p.q.toLowerCase()));
   const chip = (k: string, l: string) => <button key={k} type="button" aria-pressed={p.filter === k} onClick={() => p.setFilter(k)} className={`border px-2.5 py-1 text-[10.5px] tracking-[1.5px] ${p.filter === k ? "border-cyan text-cyan" : "border-cyan/15 text-dim hover:text-white"}`}>{l}</button>;
   return <>
@@ -90,7 +93,7 @@ function Wall(p: { d: ProjData; filter: string; setFilter: (f: string) => void; 
         [allTasks.filter((x) => !x.done && x.due && x.due < t).length, "OVERDUE", "#ff4d4d"], [allTasks.filter((x) => !x.done && x.assigneeUid === d.me).length, "MY OPEN TASKS", "#22e07a"]] as const).map(([v, l, c]) => (
         <div key={l} className="tile border border-cyan/15 bg-panel px-3.5 py-2.5"><b className="block font-head text-[24px]" style={{ color: c }}>{v}</b><span className="text-[9.5px] tracking-[2px] text-dim">{l}</span></div>))}
     </div>
-    {invites.map((x) => <InviteBanner key={x.id} p={x} by={d.people.find((u) => u.uid === x.members.find((m) => m.uid === d.me)?.invitedBy)?.name ?? "Someone"} />)}
+    {invites.map((x) => <InviteBanner key={x.id} p={x} me={d.me} reload={p.reload} hot={x.id === p.hot} onMsg={p.onMsg} onAccepted={() => p.onOpen(x.id)} by={d.people.find((u) => u.uid === x.members.find((m) => m.uid === d.me)?.invitedBy)?.name ?? "Someone"} />)}
     <div className="mb-3 flex flex-wrap items-center gap-1.5">
       <input value={p.q} onChange={(e) => p.setQ(e.target.value)} placeholder="🔍 Find a project…" aria-label="Find a project" className="mr-1 min-w-[220px] flex-1 border border-cyan/20 bg-[#070a0f] px-2.5 py-1.5 text-[12.5px] text-white outline-none focus:border-cyan" />
       {chip("all", "ALL")}{chip("mine", "MINE")}{chip("invited", "INVITED TO")}{chip("active", "ACTIVE")}{chip("planning", "PLANNING")}{chip("hold", "ON HOLD")}{chip("done", "DONE")}
@@ -116,12 +119,22 @@ function Wall(p: { d: ProjData; filter: string; setFilter: (f: string) => void; 
   </>;
 }
 
-function InviteBanner({ p, by }: { p: Proj; by: string }) {
+function InviteBanner({ p, me, by, reload, hot, onMsg, onAccepted }: { p: Proj; reload: () => Promise<void>; me: string; by: string; hot: boolean; onMsg: (m: string, ok: boolean) => void; onAccepted: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (hot) box.current?.scrollIntoView({ block: "center" }); }, [hot]); // opened from its alert
   const [busy, setBusy] = useState(false);
-  const m = p.members.find((x) => x.status === "pending");
-  const answer = async (accept: boolean) => { setBusy(true); await window.cn.hub.projectsAction({ action: "respond", id: p.id, accept }); setBusy(false); };
-  return <div role="alert" className="mb-2.5 flex items-center gap-3 border border-cyan/40 bg-cyan/5 px-3.5 py-2.5 text-[12.5px]">
+  const m = p.members.find((x) => x.uid === me); // MY invite (was: the first pending person's message and role)
+  const [err, setErr] = useState("");
+  const answer = async (accept: boolean) => { setBusy(true); setErr("");
+    const r = await window.cn.hub.projectsAction({ action: "respond", id: p.id, accept }); setBusy(false);
+    if (r.error) { setErr(r.error); return; }
+    onMsg(r.warn ? String(r.msg) : String(r.msg ?? "Saved").toUpperCase(), !r.warn);
+    dispatchEvent(new Event("hub:refresh"));
+    if (accept) onAccepted();
+    await reload(); };
+  return <div ref={box} role="alert" className={`mb-2.5 flex items-center gap-3 border px-3.5 py-2.5 text-[12.5px] ${hot ? "border-amber bg-amber/10" : "border-cyan/40 bg-cyan/5"}`}>
     <span className="text-[18px]">👥</span><span className="flex-1"><b className="font-normal text-white">{by}</b> invited you to <b className="font-normal text-cyan">{p.title}</b> as {(m?.role ?? "editor").toUpperCase()}{m?.message ? <span className="text-dim"> — “{m.message}”</span> : null}</span>
+    {err && <span className="text-bad">⚠ {err}</span>}
     <button type="button" disabled={busy} onClick={() => void answer(false)} className="border border-cyan/25 px-3 py-1 text-[10.5px] tracking-[1.5px] text-dim hover:text-white">DECLINE</button>
     <button type="button" disabled={busy} onClick={() => void answer(true)} className="border border-ok bg-ok/10 px-3 py-1 text-[10.5px] tracking-[1.5px] text-ok">✓ ACCEPT</button></div>;
 }

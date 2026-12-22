@@ -1,19 +1,25 @@
 import { useEffect, useRef } from "react";
 import type { Overview, Summary } from "../../preload/api";
 import { alertKind, fire, settingsNow } from "./settings";
+import { openAlert } from "./openItem";
 
-const ICON: Record<string, string> = { message: "💬", tag: "@", ticket: "🎫", bct: "✚", op: "⚑", project: "☷", rank: "★" };
+const ICON: Record<string, string> = { message: "💬", tag: "@", ticket: "🎫", bct: "✚", op: "⚑", project: "☷", invite: "👥", note: "📝", rank: "★" };
+const atMs = (v: unknown) => Date.parse(typeof v === "string" ? v : String((v as { $date?: string } | null)?.$date ?? ""));
 
 /**
  * Watches the data the app already loads and pops up desktop notifications for what's NEW since it started:
  * new unread alerts (🔔), more tickets waiting, more recruits waiting, and your ops starting soon.
- * Nothing is fired for what was already there when the app opened. Clicking a card opens the right page.
+ * Nothing is fired for what was already there when the app opened — except invites: they wait for your answer, so the Hub
+ * reminds you once when it starts. Clicking a card opens the exact project / note.
  */
 export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p: string) => void) {
   const seen = useRef<Set<string> | null>(null);
   const counts = useRef<{ tickets: number; bct: number } | null>(null);
   const opsDone = useRef(new Set<string>());
   const pages = useRef(new Map<string, string>());
+  const items = useRef(new Map<string, Summary["alerts"][number]>());
+  const started = useRef(Date.now());
+  const reminded = useRef(false);
 
   // 🔔 alerts
   useEffect(() => {
@@ -24,13 +30,26 @@ export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p
     for (const a of unread) {
       if (seen.current.has(a.id)) continue;
       seen.current.add(a.id);
+      if (atMs(a.at) < started.current - 600_000) continue; // an old unread one that only now fits in the list — not news
       const k = alertKind(a);
       const id = `alert:${a.id}`;
-      pages.current.set(id, k === "project" || k === "tag" ? "panel-projects" : k === "message" ? "panel-msg2" : "dashboard");
+      items.current.set(id, a);
       if (k === "staff") { pages.current.set(`${id}#msg`, "panel-msg2"); fire(k, { id, title: a.title, body: a.body, icon: a.title.startsWith("🌐") ? "🌐" : "🖥", actions: [{ id: "open", label: "VIEW STAFF" }, { id: "msg", label: "MESSAGE" }] }); continue; }
       fire(k, { id, title: a.title, body: a.body, icon: ICON[k], urgent: k === "message", actions: [{ id: "open", label: "OPEN" }, { id: "read", label: "MARK READ" }] });
     }
   }, [sum]);
+
+  // 👥 invites that came while the Hub was closed: one reminder at start (after your settings are loaded).
+  useEffect(() => {
+    if (!sum || !ov || reminded.current) return;
+    reminded.current = true;
+    const inv = sum.alerts.filter((a) => !a.read && alertKind(a) === "invite");
+    if (!inv.length) return;
+    const a = inv[0]!, one = inv.length === 1;
+    const id = one ? `alert:${a.id}` : "invites";
+    if (one) items.current.set(id, a); else pages.current.set(id, inv.some((x) => x.projectId) ? "panel-projects" : "panel-notes");
+    fire("invite", { id, title: one ? a.title : `${inv.length} invites waiting for you`, body: one ? a.body : "Projects and notes people shared with you.", icon: "👥", actions: [{ id: "open", label: "OPEN" }] });
+  }, [sum, ov]);
 
   // 🎫 tickets / ✚ recruits waiting (counts going up)
   useEffect(() => {
@@ -66,6 +85,8 @@ export function useNotifier(sum: Summary | null, ov: Overview | null, onPage: (p
   // Card buttons
   useEffect(() => window.cn.notify.onAction(({ id, action }) => {
     if (action === "read" && id.startsWith("alert:")) { void window.cn.hub.readAlerts({ ids: [id.slice(6)] }); return; }
+    const a = action === "msg" ? undefined : items.current.get(id);
+    if (a) { void window.cn.hub.readAlerts({ ids: [a.id] }); openAlert(a, onPage); return; }
     const pg = pages.current.get(action === "msg" ? `${id}#msg` : id);
     if (pg) onPage(pg);
   }), [onPage]);

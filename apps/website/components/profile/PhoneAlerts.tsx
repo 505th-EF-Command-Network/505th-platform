@@ -7,15 +7,15 @@ import { useEffect, useState } from "react";
  * Phone alerts = web push (iPhone: Home Screen app, iOS 16.4+ · Android: Chrome). Cortana sends them.
  * Sounds play on the website (and are separate from the Hub's own sound settings).
  */
-type Prefs = { ev: Record<string, boolean>; quiet: "off" | "night" | "custom"; from: string; to: string; letOps: boolean; preview: boolean; badge: boolean; skipHub: boolean };
+type Prefs = { ev: Record<string, boolean>; quiet: "off" | "night" | "custom"; from: string; to: string; letOps: boolean; preview: boolean; badge: boolean; skipHub: boolean; tz: string };
 type Sounds = { on: boolean; vol: number; map: Record<string, string>; mine: { id: string; name: string; url: string }[] };
 type Phone = { id: string; name: string; enabled: boolean; createdISO: string; lastISO: string };
 type Data = { publicKey: string; phones: Phone[]; prefs: Prefs; sounds: Sounds };
 
 export const EVENTS: [string, string, string, string][] = [
-  ["message", "💬", "Direct messages", "Someone messages you"], ["tag", "@", "Tagged / mentioned", "Projects, chats"], ["op", "⚑", "Event starting soon", "Before an event starts"],
+  ["message", "💬", "Direct messages", "Someone messages you"], ["invite", "👥", "Invites", "Invited to a project, or a note shared with you"], ["tag", "@", "Tagged / mentioned", "Projects, chats"], ["op", "⚑", "Event starting soon", "Before an event starts"],
   ["event", "📅", "New event posted", "Ops, training, game nights, fun ops"], ["ticket", "🎫", "Ticket waiting on staff", "New or waiting reply"], ["bct", "✚", "Recruit waiting for BCT", "Recruiters+"],
-  ["project", "☷", "Project tasks", "Invites, tasks, overdue"], ["rank", "★", "My rank / medals / account", "Promotions, ribbons"], ["note", "📝", "Note reminders", "Your ⏰ reminders"],
+  ["project", "☷", "Project tasks", "Tasks for you, overdue"], ["rank", "★", "My rank / medals / account", "Promotions, ribbons"], ["note", "📝", "Note reminders", "Your ⏰ reminders"],
   ["net", "📡", "Network Status", "Cortana / website down"], ["staff", "🖥", "Staff opened Hub / Terminal", "Owner only"],
 ];
 export const SOUNDS: [string, string, [number, number][]][] = [
@@ -39,6 +39,7 @@ export function playSound(id: string, vol: number, mine: Sounds["mine"] = []) {
 }
 
 const b64 = (s: string) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
 const phoneName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows PC" : /Mac/.test(u) ? "Mac" : "Phone"; };
 const ago = (iso: string) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
@@ -63,7 +64,7 @@ export default function PhoneAlerts({ canUpload }: { canUpload: boolean }) {
   const standalone = typeof window !== "undefined" && (matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
   const ios = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
 
-  const load = async () => { try { setD(await api()); } catch (e) { setMsg([(e as Error).message, false]); } };
+  const load = async () => { try { const x = (await api()) as Data; if (!x.prefs.tz && myZone()) { x.prefs.tz = myZone(); void api({ action: "tz", tz: x.prefs.tz }).catch(() => {}); } setD(x); } catch (e) { setMsg([(e as Error).message, false]); } };
   useEffect(() => {
     void load();
     if (supported) { setPerm(Notification.permission); void navigator.serviceWorker.getRegistration("/").then(async (r) => { const s = await r?.pushManager.getSubscription(); if (s) setMineId(await idOf(s.endpoint)); }); }
@@ -81,6 +82,7 @@ export default function PhoneAlerts({ canUpload }: { canUpload: boolean }) {
       await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(d.publicKey) }));
       const r = await api({ action: "subscribe", sub: sub.toJSON(), name: phoneName() });
+      void api({ action: "tz", tz: myZone() }).catch(() => {});
       setMineId(r.id); flash(r.msg); void load();
     } catch (e) { flash((e as Error).message, false); }
   };
@@ -92,7 +94,7 @@ export default function PhoneAlerts({ canUpload }: { canUpload: boolean }) {
       await s?.unsubscribe(); setMineId(null); flash("Phone alerts off for this phone"); void load();
     } catch (e) { flash((e as Error).message, false); }
   };
-  const savePrefs = async (prefs: Prefs) => { if (!d) return; setD({ ...d, prefs }); try { await api({ action: "prefs", prefs }); } catch (e) { flash((e as Error).message, false); } };
+  const savePrefs = async (p: Prefs) => { if (!d) return; const prefs = { ...p, tz: myZone() || p.tz }; setD({ ...d, prefs }); try { await api({ action: "prefs", prefs }); } catch (e) { flash((e as Error).message, false); } };
   const saveSounds = async (sounds: Sounds) => { if (!d) return; setD({ ...d, sounds }); try { await api({ action: "sounds", sounds }); } catch (e) { flash((e as Error).message, false); } };
   const play = (id: string, label: string) => { if (!d) return; playSound(id, d.sounds.vol, d.sounds.mine); setCap(`🔊 Sound: ${label}`); setTimeout(() => setCap(""), 2500); };
   const upload = async (f: File) => {
@@ -130,14 +132,14 @@ export default function PhoneAlerts({ canUpload }: { canUpload: boolean }) {
         {EVENTS.map(([k, ic, t, s]) => <div className="pa-row" key={k}><span className="pa-ic">{ic}</span><span className="pa-t"><b>{t}</b><small>{s}</small></span><Sw on={P.ev[k] !== false} label={t} onChange={(v) => void savePrefs({ ...P, ev: { ...P.ev, [k]: v } })} /></div>)}
       </div>
 
-      <div className="pv-cd"><div className="pv-ch">QUIET TIME (UK)</div>
+      <div className="pv-cd"><div className="pv-ch">QUIET TIME (YOUR TIME{P.tz ? ` · ${P.tz.split("/").pop()!.replace(/_/g, " ").toUpperCase()}` : ""})</div>
         <div className="pa-seg">{([["off", "OFF"], ["night", "23:00–08:00"], ["custom", "CUSTOM"]] as const).map(([v, l]) => <button key={v} className={P.quiet === v ? "on" : ""} onClick={() => void savePrefs({ ...P, quiet: v })}>{l}</button>)}</div>
         {P.quiet === "custom" && <div className="pv-act"><input type="time" className="pv-in" value={P.from} aria-label="Quiet from" onChange={(e) => void savePrefs({ ...P, from: e.target.value })} /> – <input type="time" className="pv-in" value={P.to} aria-label="Quiet until" onChange={(e) => void savePrefs({ ...P, to: e.target.value })} /></div>}
         <div className="pa-row"><span className="pa-ic">⚑</span><span className="pa-t"><b>Events still come through</b><small>Event starting alerts ignore quiet time</small></span><Sw on={P.letOps} label="Events still come through" onChange={(v) => void savePrefs({ ...P, letOps: v })} /></div>
       </div>
 
       <div className="pv-cd"><div className="pv-ch">HOW</div>
-        <div className="pa-row"><span className="pa-ic">💬</span><span className="pa-t"><b>Show message text</b><small>Off = &quot;New message&quot; only on the lock screen</small></span><Sw on={P.preview} label="Show message text" onChange={(v) => void savePrefs({ ...P, preview: v })} /></div>
+        <div className="pa-row"><span className="pa-ic">💬</span><span className="pa-t"><b>Show alert text</b><small>Off = no message, invite, note or project details on the lock screen</small></span><Sw on={P.preview} label="Show alert text" onChange={(v) => void savePrefs({ ...P, preview: v })} /></div>
         <div className="pa-row"><span className="pa-ic">🔴</span><span className="pa-t"><b>Red number on the app icon</b><small>Unread alerts count</small></span><Sw on={P.badge} label="App icon badge" onChange={(v) => void savePrefs({ ...P, badge: v })} /></div>
         <div className="pa-row"><span className="pa-ic">🖥</span><span className="pa-t"><b>Not when I&apos;m on the Hub</b><small>Skip the phone while the Hub is open on my PC</small></span><Sw on={P.skipHub} label="Not when on the Hub" onChange={(v) => void savePrefs({ ...P, skipHub: v })} /></div>
       </div>

@@ -7,10 +7,10 @@
  */
 import { alertSound, kindOf } from "./sounds.js";
 import { onAuthStateChanged } from "/terminal-shim/auth.js";
-import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc } from "/terminal-shim/firestore.js";
+import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc, where } from "/terminal-shim/firestore.js";
 import { addCss, auth, db, esc, getMe, hexAvatar, onReady, toDate } from "./_common.js";
 
-const TYPE_ICON = { note: ["✎", "#00D9FF"], message: ["✉", "#00D9FF"], promotion: ["▲", "#f59e0b"], event: ["⚑", "#22e07a"], bct: ["✚", "#a78bfa"], staff: ["★", "#f59e0b"], sitrep: ["✉", "#f59e0b"], warning: ["⚠", "#ff4d4d"] };
+const TYPE_ICON = { project: ["☷", "#00D9FF"], note: ["✎", "#00D9FF"], message: ["✉", "#00D9FF"], promotion: ["▲", "#f59e0b"], event: ["⚑", "#22e07a"], bct: ["✚", "#a78bfa"], staff: ["★", "#f59e0b"], sitrep: ["✉", "#f59e0b"], warning: ["⚠", "#ff4d4d"] };
 const CMD_TYPES = new Set(["sitrep", "staff", "warning", "bct"]);
 
 addCss("tb2", `
@@ -249,14 +249,17 @@ function build() {
     const it = e.target.closest(".tb2-it");
     if (!it || !uid) return;
     const a = alerts.find((x) => x.id === it.dataset.id);
-    if (a && !a.read) { a.read = true; renderAlerts(); window.__bellUnread = alerts.filter((x) => !x.read && x.type !== "message").length; window.dispatchEvent(new CustomEvent("bell:unread", { detail: window.__bellUnread })); updateDoc(doc(db, "notifications", uid, "items", a.id), { read: true }).catch(() => {}); }
+    if (a && !a.read) { a.read = true; renderAlerts(); window.__noteShares = alerts.filter((x) => !x.read && x.event === "note.shared").length; window.__bellUnread = alerts.filter((x) => !x.read && x.type !== "message").length; window.dispatchEvent(new CustomEvent("bell:unread", { detail: window.__bellUnread })); updateDoc(doc(db, "notifications", uid, "items", a.id), { read: true }).catch(() => {}); }
     if (a?.type === "note" && a.noteId) { closeAll(); window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "note", id: a.noteId } })); }
+    if (a?.projectId) { closeAll(); window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "project", id: a.projectId } })); }
     if (a?.type === "message") { closeAll(); window.openMessagesV2 ? window.openMessagesV2(a.convId) : window.toggleMsgPanel?.(); }
   };
   $("#tb2AlRead").onclick = async () => {
     const un = alerts.filter((a) => !a.read);
     un.forEach((a) => (a.read = true));
     renderAlerts();
+    window.__noteShares = window.__bellUnread = 0;
+    window.dispatchEvent(new CustomEvent("bell:unread", { detail: 0 }));
     await Promise.all(un.map((a) => updateDoc(doc(db, "notifications", uid, "items", a.id), { read: true }).catch(() => {})));
   };
 
@@ -351,13 +354,14 @@ async function start(user) {
   sysCheck();
   setInterval(() => { if (!document.hidden) sysCheck(); }, 120000);
   window.addEventListener("terminal-live", (e) => { if (e.detail === "net_status" && !document.hidden) sysCheck(); });
-  onSnapshot(query(collection(db, "notifications", uid, "items"), orderBy("createdAt", "desc"), limit(30)), (snap) => {
+  onSnapshot(query(collection(db, "notifications", uid, "items"), where("muted", "==", null), orderBy("createdAt", "desc"), limit(30)), (snap) => {
     const fresh = alerts.length || snap.metadata?.fromCache === false ? snap.docs.filter((d) => !alerts.some((x) => x.id === d.id) && !d.data().read) : [];
     const first = !window.__tbSeen; window.__tbSeen = true;
-    alerts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    alerts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); // muted ones (bell off, phone may still get them) are left out by the query
     renderAlerts();
-    if (!first && fresh.length) { const x = fresh[0].data(); alertSound(kindOf(String(x.type || ""), String(x.title || "")), String(x.title || "New alert")); }
+    if (!first && fresh.length) { const x = fresh[0].data(); alertSound(kindOf(String(x.type || ""), String(x.title || ""), String(x.event || "")), String(x.title || "New alert")); }
     // Tell the dashboard ("Needs you") how many 🔔 alerts are unread — same number as the bell.
+    window.__noteShares = alerts.filter((a) => !a.read && a.event === "note.shared").length; // number on the Notes menu link
     window.__bellUnread = alerts.filter((a) => !a.read && a.type !== "message").length; // messages are counted from the chats instead
     window.dispatchEvent(new CustomEvent("bell:unread", { detail: window.__bellUnread }));
   });

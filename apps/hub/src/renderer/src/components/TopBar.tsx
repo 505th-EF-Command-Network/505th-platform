@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { openAlert } from "../openItem";
 import { alertKind, fmtDate, fmtTime, isKey, settingsNow } from "../settings";
 import type { NetData, NetState, Overview, Summary } from "../../../preload/api";
 import { countdown, ukTime } from "../ui";
@@ -10,6 +11,7 @@ import logo from "../../../../assets/logo.png";
  * · Cortana ping + 505th Net · UK clock · refresh · messages · alerts dropdown (mark read). Your name lives in the side-nav card.
  */
 const ALERT_ICON: Record<string, [string, string]> = {
+  project: ["☷", "#00d9ff"],
   promotion: ["▲", "#22e07a"], transfer: ["⇄", "#00d9ff"], commendation: ["★", "#a78bfa"], medal: ["★", "#a78bfa"], warning: ["⚠", "#ff4d4d"], event: ["⚑", "#f59e0b"],
   bct: ["✚", "#f59e0b"], note: ["@", "#00d9ff"], message: ["✉", "#00d9ff"], sitrep: ["✉", "#f59e0b"], staff: ["★", "#f59e0b"], access: ["🔑", "#00d9ff"],
 };
@@ -145,7 +147,7 @@ export function TopBar(p: { sum: Summary; ov: Overview | null; net: NetState; pa
               {unread.length > 0 && <button type="button" onClick={() => void window.cn.hub.readAlerts({ all: true }).then(p.onRefresh)} className="text-[11px] tracking-normal text-cyan hover:underline">Mark all read</button>}</div>
             <div className="max-h-[420px] overflow-auto">
               {shown.length ? shown.map((a) => { const [ic, col] = ALERT_ICON[a.type] ?? ["◆", "#7d8a99"]; return (
-                <button key={a.id} type="button" onClick={() => { if (!a.read) void window.cn.hub.readAlerts({ ids: [a.id] }).then(p.onRefresh); }}
+                <button key={a.id} type="button" onClick={() => { if (!a.read) void window.cn.hub.readAlerts({ ids: [a.id] }).then(p.onRefresh); setBell(false); openAlert(a, p.onPage); }}
                   className={`flex w-full gap-2.5 border-b border-cyan/5 px-3 py-2.5 text-left text-[12.5px] hover:bg-cyan/5 ${a.read ? "" : "bg-cyan/[.05]"}`}>
                   <span className="grid h-7 w-7 shrink-0 place-items-center border" style={{ color: col, borderColor: col }}>{ic}</span>
                   <span className="min-w-0 flex-1"><b className={`block font-normal ${a.read ? "text-[#aeb9c4]" : "text-white"}`}>{a.title}</b><small className="block truncate text-[11px] text-dim">{a.body}{a.body && ago(a.at) ? " · " : ""}{ago(a.at)}</small></span>
