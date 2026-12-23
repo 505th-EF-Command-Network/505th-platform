@@ -96,6 +96,8 @@ contextBridge.exposeInMainWorld("cn", {
     modlistAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:modlist-action", body),
     modlistHistory: (id: string) => ipcRenderer.invoke("hub:modlist-history", id),
     modlistLatest: () => ipcRenderer.invoke("hub:modlist-latest"),
+    auxmod: () => ipcRenderer.invoke("hub:auxmod"),
+    auxmodAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:auxmod-action", body),
     discordSetup: () => ipcRenderer.invoke("hub:discord-setup"),
     discordSetupAction: (body: Record<string, unknown>) => ipcRenderer.invoke("hub:discord-setup-action", body),
     cortanaStatus: () => ipcRenderer.invoke("hub:cortana-status"),

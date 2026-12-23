@@ -29,6 +29,7 @@ import { startModeration } from "./moderation.ts";
 import { startSuspensions } from "./suspensions.ts";
 import { startLockdown } from "./lockdown.ts";
 import { startModlist } from "./modlist.ts";
+import { startAuxMod } from "./auxmod.ts";
 import { startLegacyImport } from "./legacy-import.ts";
 import { startBackup } from "./backup.ts";
 import { startLogSync } from "./logsync.ts";
@@ -99,6 +100,7 @@ client.once(Events.ClientReady, async (ready) => {
   startLockdown(ready); // ⛔ Command Centre → Discord Lockdown (saves + restores every channel permission)
   startSuspensions(ready); // ⏸ Command Centre → Suspensions: Discord timeout/DM + timed suspensions end by themselves
   startModlist();
+  startAuxMod(); // Aux Mod Update: card in #mod-updates, notice + ping in #announcements
   startLegacyImport();
   startCleanup(ready);
   startRoleSync(ready);

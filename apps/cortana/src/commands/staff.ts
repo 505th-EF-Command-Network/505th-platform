@@ -1,7 +1,7 @@
 /**
  * Staff + fun slash commands (approved mock 2026-11-10).
  *  /warn /timeout /purge (modw) · /kick /ban (modk, confirm button) · /announce /say (send) · /poll (ev)
- *  /auxmod /restart (bot — Developer / Command) · /modlist (everyone views; posting a new one = Settings) · /coinflip (everyone)
+ *  /restart (bot — Developer / Command) · /modlist (everyone views; posting a new one = Settings) · /coinflip (everyone)
  * Staff answers are private. Moderation uses the same cases as the website.
  */
 import {
@@ -24,12 +24,6 @@ const eph = { flags: MessageFlags.Ephemeral } as const;
 const COLORS: Record<string, number> = { blue: 0x194a77, cyan: 0x00d9ff, green: 0x22e07a, amber: 0xf59e0b, red: 0xff4d4d };
 const pending = new Map<string, { kind: string; userId: string; data: any; at: number }>();
 const token = () => randomBytes(6).toString("hex");
-/** Cortana-only delayed delete (job without requestedBy — the website can't make these). */
-async function queueDelete(channelId: string, messageId: string, inMs: number) {
-  const id = randomBytes(10).toString("hex"), now = new Date();
-  await TerminalDoc.create({ _id: `bot_jobs/${id}`, parent: "bot_jobs", docId: id, createTime: now, updateTime: now,
-    data: { type: "message.deleteLater", status: "pending", attempts: 0, createdAtISO: now.toISOString(), runAtISO: new Date(Date.now() + inMs).toISOString(), payload: { channelId, messageId } } }).catch(() => {});
-}
 const keep = (data: any, kind: string, userId: string) => { const t = token(); pending.set(t, { kind, userId, data, at: Date.now() }); for (const [k, v] of pending) if (Date.now() - v.at > 600_000) pending.delete(k); return t; };
 
 async function modBy(m: GuildMember): Promise<ModBy> {
@@ -152,21 +146,6 @@ const poll: Cmd = {
     await i.reply({ content: "📊 Poll posted.", ...eph });
   },
 };
-const auxmod: Cmd = {
-  key: "bot",
-  data: new SlashCommandBuilder().setName("auxmod").setDescription("Post an Aux Mod update (a form opens for the changes).")
-    .addStringOption((o) => o.setName("version").setDescription("e.g. v2.4.0").setRequired(true).setMaxLength(40))
-    .addStringOption((o) => o.setName("link").setDescription("Download / Workshop link (https://…)").setMaxLength(500)),
-  async run(i) {
-    const link = i.options.getString("link") ?? "";
-    if (link && !/^https:\/\/\S+$/.test(link)) return void (await i.reply({ content: "The link must start with https://", ...eph }));
-    const t = keep({ version: i.options.getString("version", true), link }, "auxmod", i.user.id);
-    const field = (id: string, label: string) => new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(false).setPlaceholder("One per line (or split with commas)"));
-    await i.showModal(new ModalBuilder().setCustomId(`cmdm:${t}`).setTitle(`Aux Mod Update ${i.options.getString("version", true)}`.slice(0, 45)).addComponents(
-      field("added", "Added"), field("changed", "Changed"), field("fixed", "Fixed"), field("removed", "Removed"),
-    ));
-  },
-};
 const restart: Cmd = {
   key: "bot",
   data: new SlashCommandBuilder().setName("restart").setDescription("Restart Cortana (confirm first)."),
@@ -230,7 +209,7 @@ const help: Cmd = {
       { name: "🎫 Tickets", value: "`/ticket close` close your ticket" + (mw || sd || bt || st ? "\n`/ticket add` `/ticket remove` give / take access (staff)" : "") },
       mw || mk ? { name: "🛡 Moderation", value: [mw ? "`/warn` warn a member (case + DM)\n`/timeout` time someone out\n`/purge` delete recent messages" : "", mk ? "`/kick` `/ban` (asks you to confirm)" : ""].filter(Boolean).join("\n") } : null,
       sd || ev ? { name: "📣 Posting", value: [sd ? "`/announce` 505th announcement (a form opens)\n`/say` Cortana says something" : "", ev ? "`/poll` start a Discord poll" : ""].filter(Boolean).join("\n") } : null,
-      bt || st ? { name: "⚙ Developers / Command", value: [bt ? "`/auxmod` Aux Mod update (Added / Changed / Fixed / Removed)\n`/restart` restart Cortana (confirm first)" : "", st ? "`/modlist` with a preset, or add / remove mods" : ""].filter(Boolean).join("\n") } : null,
+      bt || st ? { name: "⚙ Developers / Command", value: [bt ? "`/restart` restart Cortana (confirm first)" : "", st ? "`/modlist` with a preset, or add / remove mods" : ""].filter(Boolean).join("\n") } : null,
       { name: "🤖 Automatic", value: "Event sign-ups + Upcoming Events · tickets · role buttons · rank / unit / squad sync with the website" },
       { name: "🖥 Website & Hub", value: mw || sd || ev || bt || st ? "Events, tickets, messages, info posts, moderation and personnel files are in the **Command Terminal** — press **?** on any page for help and a guided tour." : "Rules, handbook, roster and your profile are on the 505th website." },
     ].filter((f): f is { name: string; value: string } => !!f);
@@ -280,7 +259,7 @@ const coinflip: Cmd = {
   },
 };
 
-export const staffCommands: Cmd[] = [warn, timeout, kickOrBan("kick"), kickOrBan("ban"), purge, announce, say, poll, auxmod, modlist, ticket, help, coinflip, restart];
+export const staffCommands: Cmd[] = [warn, timeout, kickOrBan("kick"), kickOrBan("ban"), purge, announce, say, poll, modlist, ticket, help, coinflip, restart];
 
 /* ───────── follow-ups: confirm buttons + forms ───────── */
 export async function handleCommandButton(i: ButtonInteraction): Promise<boolean> {
@@ -331,31 +310,6 @@ export async function handleCommandModal(i: ModalSubmitInteraction): Promise<boo
     await ch.send({ content: ping || undefined, embeds: [e], allowedMentions: { parse: d.ping === "everyone" || d.ping === "here" ? ["everyone"] : [], roles: d.ping === "role" && d.role ? [d.role] : [] } });
     await auditLog("ANNOUNCEMENT", `#${"name" in ch ? ch.name : "?"} · ${i.fields.getTextInputValue("title").slice(0, 100)}`, m.displayName);
     await i.reply({ content: "📣 Announcement posted.", ...eph });
-    return true;
-  }
-  if (job.kind === "auxmod") {
-    if (!(await allowed(m, "bot"))) return void (await i.reply({ content: "⛔ No access.", ...eph })), true;
-    // Same layout as the old Cortana: Version + Added / Changed / Fixed / Removed, posted in the Aux Mod channel,
-    // plus a short announcement pinging the Mod Updates role that deletes itself after 24 h.
-    const ch = s.aux?.channelId ? await i.client.channels.fetch(s.aux.channelId).catch(() => null) : i.channel;
-    if (!ch || !("send" in ch)) return void (await i.reply({ content: "Aux Mod channel not found — set it in Cortana Setup.", ...eph })), true;
-    const section = (label: string, raw: string) => {
-      const lines = raw.split(/\r?\n|,/).map((l) => l.trim().replace(/^[•\-*]\s*/, "")).filter(Boolean);
-      return `**${label}:**\n${lines.length ? lines.map((l) => `• ${l}`).join("\n") : "• N/A"}`;
-    };
-    const v = job.data.version;
-    const desc = [`**Version:** ${v}`, section("Added", i.fields.getTextInputValue("added")), section("Changed", i.fields.getTextInputValue("changed")), section("Fixed", i.fields.getTextInputValue("fixed")), section("Removed", i.fields.getTextInputValue("removed"))].join("\n\n");
-    const e = new EmbedBuilder().setColor(0x0099ff).setTitle(`Aux Mod Update V ${v}`.slice(0, 256)).setDescription(desc.slice(0, 4000)).setThumbnail(LOGO).setFooter({ text: "505th Mod Team • Aux Mod Update", iconURL: LOGO }).setTimestamp();
-    const row = job.data.link ? [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Download").setEmoji("⬇").setURL(job.data.link))] : [];
-    const post = await ch.send({ embeds: [e], components: row, allowedMentions: { parse: [] } });
-    const role = s.aux?.pingRoleId;
-    const ann = s.announce?.channelId ? await i.client.channels.fetch(s.announce.channelId).catch(() => null) : null;
-    if (ann && "send" in ann) {
-      const a = await ann.send({ content: `# 📦 Aux Mod Update V ${v}\n\n${role ? `<@&${role}> — ` : ""}check ${post.url} for full details.`, allowedMentions: { roles: role ? [role] : [] } }).catch(() => null);
-      if (a) await queueDelete(a.channelId, a.id, 24 * 3600_000);
-    }
-    await auditLog("AUX MOD UPDATE", `V ${v}`, m.displayName);
-    await i.reply({ content: `✅ Aux Mod update **V ${v}** posted${ann ? " and announced (the announcement deletes itself in 24 h)" : ""}.`, ...eph });
     return true;
   }
   return false;

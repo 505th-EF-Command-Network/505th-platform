@@ -83,10 +83,12 @@ export function startMessages() {
   registerJob("message.deleteLater", async (job, client) => {
     if (job.data.requestedBy) throw new PermanentJobError("Not allowed");
     const { channelId, messageId } = (job.data.payload ?? {}) as Record<string, string>;
-    const ch = channelId ? await client.channels.fetch(channelId).catch(() => null) : null;
-    if (ch && "messages" in ch && messageId) await (await ch.messages.fetch(messageId).catch(() => null))?.delete().catch(() => {});
+    // Already gone (message or channel) = done. Any other problem → the job tries again and then shows as failed.
+    const gone = (e: { code?: unknown }) => { if (e.code === 10008 || e.code === 10003) return null; throw e; };
+    const ch = channelId ? await client.channels.fetch(channelId).catch(gone) : null;
+    if (ch && "messages" in ch && messageId) await ch.messages.delete(messageId).catch(gone);
     return { ok: true };
-  });
+  }, true);
   registerJob("message.send", async (job, client) => {
     const by = await mustAllow(job);
     // 19 Nov: Unit Status "post to Discord" sends { channel: "announcements" } (a name, not an id) — find the channel by name.

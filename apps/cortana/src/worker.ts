@@ -24,8 +24,11 @@ const handlers: Record<string, Handler> = {
   ping: async (_j, client) => ({ pong: true, pingMs: Math.round(client.ws.ping), at: new Date().toISOString() }),
 };
 
-export function registerJob(type: string, h: Handler) {
+/** Jobs that know what they did already, so doing them again after a crash never posts or pings twice. */
+const repeatable = new Set<string>();
+export function registerJob(type: string, h: Handler, canRepeat = false) {
   handlers[type] = h;
+  if (canRepeat) repeatable.add(type);
 }
 
 const nowISO = () => new Date().toISOString();
@@ -68,9 +71,9 @@ async function processOne(client: Client<true>) {
 }
 
 /** Jobs left "processing" by a crash go back to pending after 5 minutes. */
-async function recoverStuck() {
+async function recoverStuck(types?: string[]) {
   const cutoff = new Date(Date.now() - 5 * 60_000).toISOString();
-  const r = await TerminalDoc.updateMany({ parent: "bot_jobs", "data.status": "processing", "data.claimedAtISO": { $lt: cutoff } }, { $set: { "data.status": "pending" } });
+  const r = await TerminalDoc.updateMany({ parent: "bot_jobs", "data.status": "processing", "data.claimedAtISO": { $lt: cutoff }, ...(types ? { "data.type": { $in: types } } : {}) }, { $set: { "data.status": "pending" } });
   if (r.modifiedCount) log.warn(`Recovered ${r.modifiedCount} stuck job(s).`);
 }
 
@@ -94,9 +97,12 @@ export function startJobWorker(client: Client<true>) {
   void recoverStuck().catch((e) => log.error("Job recovery failed", e));
   wake = () => void tick(); // instant pick-up when the website queues a job (live.ts)
   const timer = setInterval(tick, POLL_MS);
+  // Cortana can be back faster than those 5 minutes. Then the check at start is too early, so repeatable jobs are looked at every minute too.
+  const stuck = setInterval(() => { if (!running) void recoverStuck([...repeatable]).catch((e) => log.error("Job recovery failed", e)); }, 60_000);
   log.ok(`Job worker started (${Object.keys(handlers).join(", ")}).`);
   return () => {
     stopped = true;
     clearInterval(timer);
+    clearInterval(stuck);
   };
 }

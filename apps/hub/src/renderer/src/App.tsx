@@ -34,6 +34,7 @@ import { BotServer } from "./pages/BotServer";
 import { HighCommand } from "./pages/HighCommand";
 import { CortanaStatus } from "./pages/CortanaStatus";
 import { Modlist } from "./pages/Modlist";
+import { AuxMod } from "./pages/AuxMod";
 import { DiscordConnections, DiscordSync, RoleMap, SetupWizard } from "./pages/DiscordSetup";
 import { Suspensions } from "./pages/Suspensions";
 import { Lockdown } from "./pages/Lockdown";
@@ -262,6 +263,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-quick" ? <Transmission access={data.me.access} start="pic" />
           : pg === "panel-info" ? <InfoPosts />
           : pg === "panel-modlist" ? <Modlist />
+          : pg === "panel-auxmod" ? <AuxMod />
           : pg === "panel-mod" ? <Moderation />
           : pg === "panel-network" ? <Network />
           : pg === "panel-alerts" ? <Alerts active={pg === page} ready={!!settings} s={settings ?? mergeSettings(null)} onChange={changeSettings} onPage={setPage} onRead={() => void reload()} />

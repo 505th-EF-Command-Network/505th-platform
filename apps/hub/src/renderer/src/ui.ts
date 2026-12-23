@@ -12,7 +12,7 @@ export const PAGE_NAME: Record<string, string> = {
   "panel-dashboard": "Dashboard", "panel-active": "Personnel Files", "panel-register": "BCT Approvals", "panel-roster": "Member List",
   "panel-unitcards": "Company Roster", "panel-recruit-source": "Recruitment Stats", "panel-attendance": "Attendance", "panel-att-history": "Attendance History",
   "panel-aar": "AARs", "panel-gallery": "Gallery", "panel-videos": "Videos", "panel-tickets": "Tickets", "panel-events": "Events", "panel-send": "Transmission", "panel-transmission": "Transmission",
-  "panel-quick": "Quick Upload", "panel-info": "Info Posts", "panel-modlist": "Modlist", "panel-mod": "Moderation", "panel-projects": "Projects", "panel-roadmap": "Roadmap", "panel-notes": "Notes",
+  "panel-quick": "Quick Upload", "panel-info": "Info Posts", "panel-modlist": "Modlist", "panel-auxmod": "Aux Mod Update", "panel-mod": "Moderation", "panel-projects": "Projects", "panel-roadmap": "Roadmap", "panel-notes": "Notes",
   "panel-website": "Website", "panel-officers": "Officer Management", "panel-network": "Network", "panel-auditv2": "Audit Log", "panel-msg2": "Messages",
 };
 export const pageName = (id: string) => PAGE_NAME[id] ?? (id ? "Terminal" : "");

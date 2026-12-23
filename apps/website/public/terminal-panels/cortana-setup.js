@@ -33,7 +33,7 @@ function blank() {
     voiceChannels: [], stageChannels: [],
     welcome: { on: false, channelId: "", roleId: "", dm: false, text: "Welcome to the 505th, {user}!\nRead the rules, then sign up on the website to start Basic Training." },
     announce: { channelId: "", ping: "everyone", minRole: "officer" },
-    aux: { channelId: "", pingRoleId: "", template: "📦 Aux Mod {version} is out!\n{changes}\nUpdate via the launcher: {link}" },
+    aux: { channelId: "", pingRoleId: "" },
     logs: { modLogId: "", joinLeaveId: "", messageLogId: "", auditId: "", aarId: "" },
     tickets: { open: true, logChannelId: "", transcriptChannelId: "", maxOpen: "1", maxPerHour: "3", autoCloseDays: "0", deleteAfterH: "0" },
   };
@@ -217,14 +217,11 @@ function body() {
       ${row("CHANNEL", sel("announce.channelId", chanOptions(c.announce.channelId)) + note(c.announce.channelId))}
       ${row("DEFAULT PING", sel("announce.ping", roleOptions(c.announce.ping === "everyone" || c.announce.ping === "here" ? "" : c.announce.ping, "No ping", `<option value="everyone" ${c.announce.ping === "everyone" ? "selected" : ""}>@everyone</option><option value="here" ${c.announce.ping === "here" ? "selected" : ""}>@here</option>`)) + (c.announce.ping === "everyone" ? '<small class="cs-n wr">▲ @everyone pings the whole server — the post shows a confirm pop-up first</small>' : ""))}
       ${row("WHO CAN POST", sel("announce.minRole", ["officer", "developer", "commander"].map((r) => `<option value="${r}" ${c.announce.minRole === r ? "selected" : ""}>${r === "officer" ? "Officer and above" : r === "developer" ? "Developer and above" : "Commander only"}</option>`).join("")))}</div>`;
-  if (tab === "aux") {
-    const prev = esc(c.aux.template).replace(/\{version\}/g, "v2.4.0").replace(/\{changes\}/g, "• New armour variants<br>• Pelican fixes").replace(/\{link\}/g, '<span style="color:#00a8fc">link</span>').replace(/\n/g, "<br>");
-    return `<h2>AUX MOD UPDATES</h2><p class="sub">Changelog posts when a new version ships.</p><div class="cs-two"><div class="cs-card">
+  if (tab === "aux")
+    return `<h2>AUX MOD UPDATES</h2><p class="sub">Where the card goes, and who the notice in the announcements channel pings. Write and post updates on CORTANA COMMAND → Aux Mod Update.</p><div class="cs-card">
       ${row("CHANNEL", sel("aux.channelId", chanOptions(c.aux.channelId)) + note(c.aux.channelId))}
       ${row("PING ROLE", sel("aux.pingRoleId", roleOptions(c.aux.pingRoleId, "No ping")))}
-      <label class="cs-lbl" for="csAt">TEMPLATE · {version} {changes} {link}</label><textarea class="fld" id="csAt" data-p="aux.template" maxlength="1500" ${canEdit ? "" : "disabled"}>${esc(c.aux.template)}</textarea></div>
-      <div><div class="cs-lbl">LIVE PREVIEW</div><div class="dc"><div class="h"><i></i><b>Cortana</b></div>${c.aux.pingRoleId && role(c.aux.pingRoleId) ? `<span class="mn">@${esc(role(c.aux.pingRoleId).name)}</span>` : ""}<div class="e">${prev}</div></div></div></div>`;
-  }
+      <div style="margin-top:12px"><button class="b" data-go="panel-auxmod">OPEN AUX MOD UPDATE →</button></div></div>`;
   if (tab === "tickets") return `<h2>TICKETS</h2><p class="sub">Each ticket type has its own channel with an "open ticket" button. Set up on DISCORD → Tickets.</p><div class="cs-card">
       ${ttypes.length ? ttypes.sort((a, b) => String(a.name).localeCompare(b.name)).map((t) => { const st = t.panel?.messageId ? ["POSTED", chk(t.channelId)] : ["NOT POSTED", "warn"]; return row(`${esc(t.emoji || "")} ${esc(t.name)}`, `<span>#${esc(chan(t.channelId)?.name || "—")}</span> <b style="color:${MARK[st[1]][1]}">${MARK[st[1]][0]} ${st[0]}</b>`); }).join("") : '<p class="cs-n">No ticket types yet. Add Recruitment and Tech Support on the Tickets page.</p>'}
       <div style="margin-top:12px"><button class="b" data-go="panel-tickets">OPEN TICKETS →</button></div></div>

@@ -25,7 +25,7 @@ const GROUPS: Group[] = [
     { id: "panel-tickets", label: "Tickets", icon: "🎫", key: "tk", app: true, count: "tickets" }, { id: "panel-mod", label: "Moderation", icon: "⛨", key: "modw", app: true },
     { id: "panel-aar", label: "After Action Reports", icon: "✦", key: "aar", app: true }] },
   { id: "discord", label: "CORTANA COMMAND", icon: "◈", links: [
-    { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }, { id: "panel-modlist", label: "Modlist", icon: "📦", key: "set", app: true }] },
+    { id: "panel-transmission", label: "Transmission", icon: "📡", keys: ["send", "qu"], app: true }, { id: "panel-info", label: "Info Posts", icon: "📌", key: "info", app: true }, { id: "panel-modlist", label: "Modlist", icon: "📦", key: "set", app: true }, { id: "panel-auxmod", label: "Aux Mod Update", icon: "🔧", key: "bot", app: true }] },
   { id: "workspace", label: "WORKSPACE", icon: "▦", links: [
     { id: "panel-projects", label: "Project Tracker", icon: "☷", key: "proj", app: true, count: "projects" }, { id: "panel-roadmap", label: "Roadmap", icon: "◆", key: "road", app: true }, { id: "panel-notes", label: "Notes", icon: "✎", key: "notes", app: true, count: "notes" }, { id: "panel-website", label: "Website", icon: "⌂", key: "web", app: true },
     { id: "panel-media", label: "Gallery & Videos", icon: "▧", key: "media", app: true }] },

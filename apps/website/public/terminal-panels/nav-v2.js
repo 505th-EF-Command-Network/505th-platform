@@ -22,7 +22,7 @@ const PANEL_KEYS = {
   "panel-officers": "om", "panel-network": "net", "panel-hubaccess": "hubacc",
   "panel-bot": "bot", "panel-overall": "ovr", "panel-lockdown": "modk", "panel-cortana-status": "set", "panel-discord-sync": "set",
   "panel-auditv2": "audit", "panel-website": "web",
-  "panel-cmd-status": "cmd_status", "panel-cmd-sitrep": "cmd_sitrep", "panel-cmd-staff": "cmd_staff", "panel-cmd-promote": "cmd_promote", "panel-cmd-suspend": "cmd_suspend", "panel-cmd-settings": "set", "panel-cmd-cortana": "set", "panel-modlist": "set", "panel-cmd-rolesync": "set",
+  "panel-cmd-status": "cmd_status", "panel-cmd-sitrep": "cmd_sitrep", "panel-cmd-staff": "cmd_staff", "panel-cmd-promote": "cmd_promote", "panel-cmd-suspend": "cmd_suspend", "panel-cmd-settings": "set", "panel-cmd-cortana": "set", "panel-modlist": "set", "panel-auxmod": "bot", "panel-cmd-rolesync": "set",
 };
 
 /** New pages that need Cortana v2 to reach Discord. Shown as "waiting for Cortana v2" for now. */
@@ -39,7 +39,7 @@ const GROUPS = [
   { id: "nav-comms", icon: "&#9874;", label: "TOOLS", tip: "Tickets, moderation and after action reports.", links: [
     ["panel-tickets", "&#127915; Tickets"], ["panel-mod", "&#9960; Moderation"], ["move", "panel-aar"]] },
   { id: "nav-discord", icon: "&#9672;", label: "CORTANA COMMAND", tip: "Posts in Discord, done by Cortana.", links: [
-    ["panel-send", "&#128225; Transmission"], ["panel-info", "&#128204; Info Posts"], ["panel-modlist", "&#128230; Modlist"]] },
+    ["panel-send", "&#128225; Transmission"], ["panel-info", "&#128204; Info Posts"], ["panel-modlist", "&#128230; Modlist"], ["panel-auxmod", "&#128295; Aux Mod Update"]] },
   { id: "nav-workspace", icon: "&#9636;", label: "WORKSPACE", tip: "Staff projects, shared notes, the public website pages and the gallery.", links: [
     ["panel-projects", "&#9783; Project Tracker"], ["panel-roadmap", "&#9670; Roadmap"], ["panel-notes", "&#9998; Notes"], ["panel-website", "&#8962; Website"], ["move", "panel-comms-library"], ["move", "panel-gallery"], ["move", "panel-videos"]] },
   { id: "nav-status", icon: "&#9673;", label: "STATUS", tip: "What the unit is doing, recruitment numbers and the health of every service.", links: [
@@ -134,7 +134,7 @@ function buildPanels() {
   const main = document.querySelector(".main-content");
   if (!main) return;
   for (const id of ["panel-alerts", "panel-tickets", "panel-events", "panel-send", "panel-quick", "panel-info", "panel-mod", "panel-projects", "panel-roadmap", "panel-notes", "panel-officers", "panel-network",
-    "panel-bot", "panel-overall", "panel-auditv2", "panel-website", "panel-cmd-home", "panel-cmd-access", "panel-hubaccess", "panel-cmd-status", "panel-cmd-sitrep", "panel-cmd-staff", "panel-cmd-promote", "panel-cmd-suspend", "panel-cmd-settings", "panel-cmd-cortana", "panel-modlist", "panel-cmd-rolesync", "panel-help", "panel-lockdown", "panel-cortana-status", "panel-discord-sync"]) {
+    "panel-bot", "panel-overall", "panel-auditv2", "panel-website", "panel-cmd-home", "panel-cmd-access", "panel-hubaccess", "panel-cmd-status", "panel-cmd-sitrep", "panel-cmd-staff", "panel-cmd-promote", "panel-cmd-suspend", "panel-cmd-settings", "panel-cmd-cortana", "panel-modlist", "panel-auxmod", "panel-cmd-rolesync", "panel-help", "panel-lockdown", "panel-cortana-status", "panel-discord-sync"]) {
     if (document.getElementById(id)) continue;
     const p = document.createElement("div");
     p.className = "panel hidden";

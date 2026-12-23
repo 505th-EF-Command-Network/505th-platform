@@ -95,6 +95,13 @@ const H = {
       { sel: "#mlNote", h: "EXTRA MESSAGE", p: "Optional note, e.g. update before Saturday's op." },
       { sel: '#modlistV2 [data-x="post"]', h: "POST", p: "Cortana posts the added / removed lists, the full list and a preset file to download." },
     ] },
+  "panel-auxmod": { g: "DISCORD", t: "Aux Mod Update", who: "Dev / Command", key: "bot", s: "Write what changed in the Aux Mod. Cortana posts the card in #mod-updates and a short notice with the ping in #announcements.",
+    tour: [
+      { sel: "#amV", h: "VERSION", p: "Each version can be posted once. To change it later, use Edit post." },
+      { sel: "#am-added", h: "CHANGES", p: "One change per line. Empty sections are left out of the post." },
+      { sel: "#amPrev", h: "PREVIEW", p: "The card in #mod-updates never pings. Only the notice in #announcements does, and it deletes itself after 24 h." },
+      { sel: '#auxmodV1 [data-x="go"]', h: "POST", p: "You see what will happen first, then you confirm." },
+    ] },
   "panel-projects": { g: "WORKSPACE", t: "Project Tracker", who: "Staff NCO+", key: "proj", s: "Staff projects and tasks." },
   "panel-roadmap": { g: "WORKSPACE", t: "Roadmap", who: "Staff NCO+", key: "road", s: "What we are building. Pick a list for each point: Staff only, Surprise or Supporters. Commander and Developer send updates to #patreon-net." },
   "panel-notes": { g: "WORKSPACE", t: "Notes", who: "Staff NCO+", key: "notes", s: "Private or shared notes. Share with people or groups — they get a 🔔 alert." },
@@ -165,7 +172,7 @@ const H = {
 };
 const GROUPS = ["GETTING STARTED", "MANPOWER", "EVENTS", "DISCORD", "WORKSPACE", "SECURITY", "COMMAND"];
 const CMDS = [["Everyone", "/modlist · /coinflip · /ping · /status · /help"], ["Staff NCO+", "/warn · /timeout · /purge"], ["Officer+", "/kick · /ban (confirm first)"],
-  ["Posting", "/announce (form) · /say · /poll"], ["Developers / Command", "/auxmod (Added / Changed / Fixed / Removed) · /modlist with a preset · /restart"]];
+  ["Posting", "/announce (form) · /say · /poll"], ["Developers / Command", "/modlist with a preset · /restart"]];
 const FAQ = [["Why can't I see a page?", "Your access doesn't include it. Ask a Staff NCO or above (Security → Officer Management)."],
   ["My Discord rank didn't change", "Your Discord must be linked on your personnel file, and Role Sync must be on."],
   ["Cortana is offline?", "Security → Network Status shows what's wrong."],

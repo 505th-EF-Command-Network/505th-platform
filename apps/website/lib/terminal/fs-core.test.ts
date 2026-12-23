@@ -20,6 +20,7 @@ test("paths: allowed collections and subcollections only", () => {
   assert.equal(docPath("users/abc").parent, "users");
   assert.equal(docPath("notifications/u1/items/n1").parent, "notifications/u1/items");
   assert.equal(collPath("conversations/c1/messages"), "conversations/c1/messages");
+  assert.equal(collPath("modlist_history"), "modlist_history"); // the website Modlist page reads it
   assert.equal(code(() => docPath("sessions/x")), "permission-denied");
   assert.equal(code(() => docPath("users/a/secret/b")), "permission-denied");
   assert.equal(code(() => docPath("users/../x")), "invalid-argument");

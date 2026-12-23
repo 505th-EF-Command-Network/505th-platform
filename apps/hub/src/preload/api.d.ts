@@ -264,6 +264,8 @@ declare global {
         modlistAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; error?: string; result?: Record<string, unknown> | null }>;
         modlistHistory(id: string): Promise<{ mods?: { name: string; id: string }[]; presetName?: string; error?: string }>;
         modlistLatest(): Promise<{ name?: string; html?: string; atISO?: string; error?: string } | null>;
+        auxmod(): Promise<Record<string, unknown> | { error: string }>;
+        auxmodAction(body: Record<string, unknown>): Promise<{ ok?: boolean; warn?: boolean; waiting?: boolean; msg?: string; url?: string; error?: string }>;
         discordSetup(): Promise<Record<string, unknown> | { error: string }>;
         discordSetupAction(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string }>;
         cortanaStatus(): Promise<Record<string, unknown> | { error: string }>;

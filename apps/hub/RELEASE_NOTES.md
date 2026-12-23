@@ -1,3 +1,9 @@
+505th Command Network v0.5.1
+- New: Aux Mod Update (Cortana Command, Developer / Commander): write the changes, see the Discord preview, and Cortana posts it
+- New banner card in #mod-updates. Optional short notice in #announcements that pings @Mod Updates and deletes itself after 24 hours
+- History with "Edit post": it changes the same Discord message and never pings
+- The new page replaces the old /auxmod command
+
 505th Command Network v0.5.0
 - New Project Tracker: a list with the details next to it, or a board by status
 - "Needs you" at the top: your invites, and your tasks that are late or due in the next 3 days
