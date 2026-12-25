@@ -4,8 +4,8 @@
  *   - 505th Net: listens on Ably "505th-live" (website + Cortana send "this changed" topics)
  * Step H1: sign-in + 505th Net. Dashboard, messages, alerts, tray and installer come next.
  */
-import { app, BrowserWindow, ipcMain, powerMonitor, session, shell, type IpcMainInvokeEvent } from "electron";
-import { readdirSync, readFileSync, statSync, statfsSync } from "node:fs";
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, session, shell, type IpcMainInvokeEvent } from "electron";
+import { appendFileSync, readdirSync, readFileSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, release } from "node:os";
 import { PROTOCOL, createAuth, type AuthState } from "./auth";
@@ -77,6 +77,53 @@ const auth = createAuth((s: AuthState) => {
   if (s.status === "signed-out") { realtime.stop(); trayMenu.setInfo(null); trayNet = null; }
 });
 
+/** Crash notes for support: %APPDATA%\505th Command Network\crash.log (starts again after 200 kB). */
+const logCrash = (what: string) => {
+  try {
+    const f = join(app.getPath("userData"), "crash.log"), line = `${new Date().toISOString()} v${app.getVersion()} ${what}\n`;
+    if ((statSync(f, { throwIfNoEntry: false })?.size ?? 0) > 200_000) writeFileSync(f, line); else appendFileSync(f, line);
+  } catch { /* disk full or locked */ }
+};
+let revived: number[] = [];
+let asking = false;
+/** The window is dead or blank: load it again. After 3 times in 5 minutes, ask instead, so a real fault can't loop. */
+function revive(w: BrowserWindow) {
+  if (w !== win || w.isDestroyed() || quitting || asking) return;
+  const now = Date.now();
+  revived = revived.filter((t) => now - t < 300_000);
+  if (revived.length < 3) { revived.push(now); w.webContents.reload(); return; }
+  if (!w.isVisible()) { w.once("show", () => revive(w)); return; } // in the tray: ask when you open it
+  asking = true;
+  void dialog.showMessageBox({ type: "warning", title: "505th Command Network", message: "The Hub window keeps crashing.", detail: "Restart the Hub. If it happens again, update your graphics driver and restart the PC.", buttons: ["Restart the Hub", "Quit"], defaultId: 0, cancelId: 1 })
+    .then(({ response }) => { if (response === 0) app.relaunch(); quitting = true; app.quit(); });
+}
+/** After a graphics crash: draw the window again. Still one flat colour (the title bar always shows text)? Then load it again. */
+let gpuCheck: NodeJS.Timeout | undefined;
+function checkBlank(w: BrowserWindow) {
+  clearTimeout(gpuCheck);
+  if (w !== win || w.isDestroyed() || quitting) return;
+  const away = () => !w.isVisible() || w.isMinimized();
+  const later = () => { if (w.isMinimized()) w.once("restore", () => checkBlank(w)); else w.once("show", () => checkBlank(w)); };
+  if (away()) { later(); return; }
+  w.webContents.invalidate();
+  gpuCheck = setTimeout(() => {
+    if (w !== win || w.isDestroyed() || quitting) return;
+    if (away()) { later(); return; }
+    void w.webContents.capturePage().then((img) => {
+      if (img.isEmpty()) return; // no picture: can't tell, so leave the page alone
+      const px = img.toBitmap();
+      let flat = true;
+      for (let i = 4; i < px.length && flat; i += 4) flat = px[i] === px[0] && px[i + 1] === px[1] && px[i + 2] === px[2];
+      if (flat) { logCrash("window blank after a graphics crash: loaded again"); revive(w); }
+    }).catch(() => { /* window closed */ });
+  }, 2000);
+}
+app.on("child-process-gone", (_e, d) => {
+  if (d.type !== "GPU" || d.reason === "clean-exit" || quitting) return;
+  logCrash(`graphics process: ${d.reason} (${d.exitCode})`);
+  if (win) checkBlank(win);
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 1100, minHeight: 680,
@@ -89,6 +136,8 @@ function createWindow() {
   // The window only shows the app's own screens. Any link opens in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  const w = win;
+  w.webContents.on("render-process-gone", (_e, d) => { if (d.reason === "clean-exit" || quitting) return; logCrash(`window: ${d.reason} (${d.exitCode})`); setTimeout(() => revive(w), 500); });
   win.once("ready-to-show", () => { if (!startHidden) win?.show(); });
   win.on("closed", () => (win = null));
   // My Settings → "Close button hides to tray": the Hub keeps running so notifications still come.

@@ -1,3 +1,9 @@
+505th Command Network v0.5.2
+- Fixed: the Hub window could stay blank after a graphics driver problem. It now loads again by itself
+- If the window keeps crashing, the Hub asks you to restart or quit
+- If the app has an error, you see a message and a Reload button, not a blank window
+- Crashes are saved in a small file on your PC (crash.log) to help find the cause
+
 505th Command Network v0.5.1
 - New: Aux Mod Update (Cortana Command, Developer / Commander): write the changes, see the Discord preview, and Cortana posts it
 - New banner card in #mod-updates. Optional short notice in #announcements that pings @Mod Updates and deletes itself after 24 hours
