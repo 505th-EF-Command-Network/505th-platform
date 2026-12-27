@@ -12,6 +12,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// A GH_TOKEN in Windows (for example the one for Rev Creative Developer) would be used before your own gh login. It is ignored here only.
+delete process.env.GH_TOKEN;
+delete process.env.GITHUB_TOKEN;
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const hub = join(root, "apps", "hub");
 const REPO = "505th-EF-Command-Network/505th-platform";
