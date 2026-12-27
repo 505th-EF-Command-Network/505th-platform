@@ -222,7 +222,8 @@ function Shell({ net }: { net: NetState }) {
   if (policyOk === false) return <PolicyGate onAccepted={() => setPolicyOk(true)} />;
   const navP = nav ?? DEFAULT_NAV;
   return (
-    <div className="flex h-full flex-col">
+    // relative + overflow-clip: a hidden field in a page can never give the whole app a second scroll bar.
+    <div className="relative flex h-full flex-col overflow-clip">
       <Guard label="Top bar" small><TopBar sum={data} ov={ov} net={net} access={data.me.access} page={page === "dashboard" ? "Dashboard" : PAGES[page] ?? page} onPage={setPage} onRefresh={refresh} msgOpen={page === "panel-msg2"} onToggleMsg={toggleMessages} /></Guard>
       <UpdateBanner />
       {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("panel-alerts"); }} onClose={() => setAway(0)} />}

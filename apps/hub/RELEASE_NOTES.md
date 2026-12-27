@@ -1,3 +1,11 @@
+505th Command Network v0.6.1
+- Project Tracker: less bold and calmer colours, so it matches the other pages. The layout is the same
+- Fixed: the Roadmap page had two scroll bars and the whole window could scroll away
+- Roadmap: "Send update" is now "Preview and send". It says that nothing is sent until you press Send two times
+- Project Tracker: the list of types in the menu is minimised. Press "Show" next to TYPES to open it. The app remembers it
+- New "Clean up finished" window: tick your Done and Cancelled projects and delete them together. You see how much of the database is used
+- Deleted projects can stay on the Roadmap, so the pictures of past years stay the same
+
 505th Command Network v0.6.0
 - New look for the Project Tracker, with its own menu: all, mine, shared, assigned to me and starred
 - 16 project types with icons. Projects with the old type "Mod" stay as they are until you pick a new type

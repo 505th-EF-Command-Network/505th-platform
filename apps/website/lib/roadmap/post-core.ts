@@ -10,7 +10,12 @@ export const forSup = (l: List) => l === "sup" || l === "all";
 export type Point = {
   title: string; when: string; stage: Stage; list: List; order: number; bullets: { text: string; done: boolean }[]; images: string[]; proj: string;
   /** surprise only: show a CLASSIFIED line, and the day (YYYY-MM-DD, unit time PST) it moves to Supporters by itself. */
-  tease: boolean; reveal: string; createdBy: string; createdAtISO: string; updatedBy: string; updatedAtISO: string; sentHash?: string; sentAtISO?: string;
+  tease: boolean; reveal: string; createdBy: string; createdAtISO: string; updatedBy: string; updatedAtISO: string;
+  /** The type of the finished project this point had. It was deleted, and the picture still counts it. */
+  type?: string;
+  /** Written right before the linked project is deleted. Only used when that project is not there any more. */
+  gone?: { stage?: Stage; when?: string; type: string; off: boolean };
+  sentHash?: string; sentAtISO?: string;
 };
 export type PostPoint = Pick<Point, "title" | "when" | "stage" | "list" | "bullets" | "images" | "tease"> & { id: string; pct: number | null };
 /** pic = this post shows the Roadmap picture with this fingerprint (in place of image). */

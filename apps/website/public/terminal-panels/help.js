@@ -102,7 +102,7 @@ const H = {
       { sel: "#amPrev", h: "PREVIEW", p: "The card in #mod-updates never pings. Only the notice in #announcements does, and it deletes itself after 24 h." },
       { sel: '#auxmodV1 [data-x="go"]', h: "POST", p: "You see what will happen first, then you confirm." },
     ] },
-  "panel-projects": { g: "WORKSPACE", t: "Project Tracker", who: "Staff NCO+", key: "proj", s: "Staff projects, tasks and sub-tasks. Pick a type on the left, open a project, press ＋ Sub-task under a task. Switch on Roadmap to add the project to the roadmap." },
+  "panel-projects": { g: "WORKSPACE", t: "Project Tracker", who: "Staff NCO+", key: "proj", s: "Staff projects, tasks and sub-tasks. Pick a type on the left, open a project, press ＋ Sub-task under a task. Switch on Roadmap to add the project to the roadmap. Clean up finished deletes your Done and Cancelled projects." },
   "panel-roadmap": { g: "WORKSPACE", t: "Roadmap", who: "Staff NCO+", key: "road", s: "The roadmap picture and its points per quarter. A project from the Tracker fills stage, date and percent. Pick who sees each point: Staff only, Surprise, Patreon only or Everyone." },
   "panel-notes": { g: "WORKSPACE", t: "Notes", who: "Staff NCO+", key: "notes", s: "Private or shared notes. Share with people or groups — they get a 🔔 alert." },
   "panel-website": { g: "WORKSPACE", t: "Website", who: "Staff NCO+", key: "web", s: "Edit the public website pages." },

@@ -18,16 +18,25 @@ export const picHash = (p: Pic) => sha(JSON.stringify(p));
 export const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : "");
 const pctOf = (p: Proj) => { const t = (p.tasks ?? []).filter((x) => !x.parent); return t.length ? Math.round((t.filter((x) => x.done).length / t.length) * 100) : p.status === "done" ? 100 : 0; };
 
+/** A finished point whose project was deleted to save space: it still counts as a finished project of its type. */
+const kept = (p: Point, proj: unknown) => !proj && !!p.type && p.stage === "done";
+
 /** All points. A linked project that is private now gives no progress: the roadmap must not tell what happens in it. */
 export async function rows(): Promise<Row[]> {
-  const docs = await TerminalDoc.find({ parent: "roadmap" }, { docId: 1, data: 1, updateTime: 1 }).lean();
+  const read = () => TerminalDoc.find({ parent: "roadmap" }, { docId: 1, data: 1, updateTime: 1 }).lean();
+  let docs = await read();
   const ids = [...new Set(docs.map((d) => String(((d as U).data as Point).proj || "")).filter(Boolean))];
   const pr = ids.length ? await TerminalDoc.find({ parent: "projects_v2", docId: { $in: ids } }, { docId: 1, "data.title": 1, "data.tasks": 1, "data.status": 1, "data.deadline": 1, "data.category": 1, "data.ownerUid": 1, "data.privacy": 1, "data.members": 1 }).lean() : [];
   const by = new Map(pr.map((d) => [String(d.docId), (d as U).data as Proj]));
-  return docs.map((d) => { const raw = (d as U).data as Point, proj = by.get(raw.proj) ?? null, { off, ...p } = fromProject(raw, proj as never); return { id: String(d.docId), p, off, version: iso((d as U).updateTime), proj, pct: proj && proj.privacy !== "private" ? pctOf(proj) : null }; }).sort((a, b) => byRoute(a.p, b.p) || a.id.localeCompare(b.id));
+  // A project that is gone may have been deleted since the points were read: read them again, now its point has the note about it.
+  if (by.size < ids.length) docs = await read();
+  return docs.map((d) => {
+    const raw = (d as U).data as Point, proj = by.get(raw.proj) ?? null, { gone, ...rest } = raw;
+    const { off, ...p } = !proj && raw.proj && gone ? { ...rest, ...gone } : fromProject(rest as Point, proj as never);
+    return { id: String(d.docId), p, off, version: iso((d as U).updateTime), proj, pct: proj && proj.privacy !== "private" ? pctOf(proj) : kept(p as Point, proj) ? 100 : null }; }).sort((a, b) => byRoute(a.p, b.p) || a.id.localeCompare(b.id));
 }
 export const toPost = (r: Row): PostPoint => ({ id: r.id, title: r.p.title, when: r.p.when, stage: r.p.stage, list: r.p.list, bullets: r.p.bullets, images: r.p.images, tease: r.p.tease, pct: r.pct });
-export const toPic = (r: Row): PicPoint => ({ title: r.p.title, when: r.p.when, stage: r.p.stage, list: r.p.list, tease: r.p.tease, off: r.off, proj: r.proj && r.proj.privacy !== "private" ? { category: String(r.proj.category ?? "Other"), status: r.proj.status, tasks: r.proj.tasks ?? [] } : null });
+export const toPic = (r: Row): PicPoint => ({ title: r.p.title, when: r.p.when, stage: r.p.stage, list: r.p.list, tease: r.p.tease, off: r.off, proj: r.proj && r.proj.privacy !== "private" ? { category: String(r.proj.category ?? "Other"), status: r.proj.status, tasks: r.proj.tasks ?? [] } : kept(r.p, r.proj) ? { category: r.p.type!, status: "done", tasks: [] } : null });
 
 /** pic = the Patreon picture in the update and in the pinned post · pub + note = the public picture with a message in #announcements. */
 export type Ask = { ids: string[]; message: string; post: boolean; ping: boolean; pin: boolean; pic: boolean; pub: boolean; note: string };

@@ -154,7 +154,7 @@ export async function roadmapAction(w: RoadWho, b: U, v2 = false): Promise<U> {
   const changed = (["title", "when", "stage", "bullets", "images", "proj"] as const).some((k) => JSON.stringify(n[k]) !== JSON.stringify(seen[k]));
   const dropped = !!n.reveal && changed && !isBoss(w.role);
   if (dropped) n.reveal = "";
-  const set = Object.fromEntries(Object.entries({ ...n, updatedBy: w.uid, updatedAtISO: nowISO() }).map(([k, v]) => [`data.${k}`, v]));
+  const set = Object.fromEntries(Object.entries({ ...n, ...(n.proj ? { type: "" } : {}), updatedBy: w.uid, updatedAtISO: nowISO() }).map(([k, v]) => [`data.${k}`, v]));
   // Saves only on top of the version you opened, so two people can't overwrite each other.
   const saved = new Date();
   const r = iso((d as U).updateTime) === String(b.version ?? "") && (await TerminalDoc.updateOne({ _id: `${P}/${id}`, updateTime: (d as U).updateTime }, { $set: { ...set, updateTime: saved } })).modifiedCount;

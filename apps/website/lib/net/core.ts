@@ -41,7 +41,7 @@ async function days(mon: string | null, n: number) {
 
 /** Database storage. Atlas free tier: 512 MB of uncompressed data + indexes. Read at most every 5 minutes. */
 let size: { at: number; ok: number; usedMb: number | null } = { at: 0, ok: 0, usedMb: null }; // at = last try, ok = last answer
-async function storage() {
+export async function storage() {
   if (Date.now() - size.at > 5 * 60_000) {
     const s = (await TerminalDoc.db.db!.command({ dbStats: 1 }).catch(() => null)) as { dataSize?: number; indexSize?: number } | null;
     const now = Date.now();

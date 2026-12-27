@@ -13,10 +13,10 @@ import { openPoint, useOpenItem } from "../openItem";
  */
 const PRI = { high: ["▲ HIGH", "#ff4d4d"], med: ["■ MED", "#f59e0b"], low: ["▼ LOW", "#7d8a99"] } as const;
 /** label · line colour · text colour · bar colour */
-const STAT = { active: ["Active", "#5fe02a", "#b6f59a", "#5fe02a"], planning: ["Planning", "#2aa8e0", "#a6e0ff", "#2aa8e0"], hold: ["On hold", "#f5b82e", "#ffd873", "#f5b82e"], done: ["Done", "#a879f5", "#d9c2ff", "#a879f5"], cancel: ["Cancelled", "#f0555a", "#ffa3a5", "#8b98a3"] } as const;
+const STAT = { active: ["Active", "var(--ok)", "var(--ok)", "var(--ok)"], planning: ["Planning", "#3a9bd0", "#7cc4ea", "#3a9bd0"], hold: ["On hold", "var(--am)", "var(--am)", "var(--am)"], done: ["Done", "#8b93f8", "#a9affa", "#8b93f8"], cancel: ["Cancelled", "var(--bad)", "var(--bad)", "#7d8a99"] } as const;
 type Stat = keyof typeof STAT;
 const GROUPS = Object.keys(STAT) as Stat[];
-const ROLE = { owner: ["OWNER", "#ffd873"], editor: ["EDITOR", "#8fe6f7"], viewer: ["VIEWER", "#a9c2cf"], pending: ["PENDING", "#ffd873"] } as const;
+const ROLE = { owner: ["OWNER", "var(--am)"], editor: ["EDITOR", "#00d9ff"], viewer: ["VIEWER", "#93a1b0"], pending: ["PENDING", "var(--am)"] } as const;
 const ROAD: Record<string, string> = { staff: "Staff only", surprise: "Surprise, hidden until the reveal", sup: "Patreon only", all: "Everyone" };
 const STAGE: Record<string, string> = { done: "Finished", now: "Working on now", next: "Next", later: "Future" };
 const TO_STAGE: Record<Stat, string> = { active: "now", planning: "next", hold: "later", done: "done", cancel: "later" };
@@ -74,6 +74,8 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
   const [invite, setInvite] = useState<string | null>(null); // the project the invite window is for
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<[string, boolean] | null>(null);
+  const [allTypes, setAllTypes] = useState(() => saved("pj:types") === "open"); // the list of types in the menu: minimised until you open it
+  const [clean, setClean] = useState(false); // the "Clean up" window
   const drafts = useRef(new Map<string, Draft>()); // unfinished text per project
   const detail = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
@@ -97,14 +99,14 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
   const go = (id: string) => { const x = d?.projects.find((p) => p.id === id); if (!x || !matches(x) || (stat !== "all" && x.status !== stat)) clear(); setOpen(id); setView("details"); setTimeout(() => detail.current?.firstElementChild?.scrollIntoView({ block: "nearest" }), 60); };
   // Alert clicked → that project. An unanswered invite is shown in NEEDS YOU; accepting then opens it.
   useOpenItem("project", (id) => { go(id); void load(); });
-  const done = async (r: { error?: string; msg?: string; id?: string; warn?: boolean }, quiet: boolean) => {
+  const done = async (r: { error?: string; msg?: string; id?: string; ids?: string[]; warn?: boolean }, quiet: boolean) => {
     setBusy(false);
     if (r.error) setToast([r.error, false]); else if (r.warn) setToast([String(r.msg), false]); else if (quiet) setToast(null); else setToast([String(r.msg ?? "Saved"), true]);
     await load();
     return r;
   };
   /** late = a box that saves by itself when you leave it: the buttons stay on, or the click that made you leave it is lost. */
-  const run = async (body: Record<string, unknown>, quiet = false, late = false) => { if (!late) setBusy(true); return done(await window.cn.hub.projectsAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string; id?: string; warn?: boolean }), quiet); };
+  const run = async (body: Record<string, unknown>, quiet = false, late = false) => { if (!late) setBusy(true); return done(await window.cn.hub.projectsAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string; id?: string; ids?: string[]; warn?: boolean }), quiet); };
   const runRoad = async (body: Record<string, unknown>) => { setBusy(true); return done(await window.cn.hub.roadmapAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string }), false); };
   const name = useCallback((uid: string) => d?.people.find((x) => x.uid === uid)?.name ?? "Unknown", [d]);
   const col = (uid: string) => COLS[[...uid].reduce((s, c) => s + c.charCodeAt(0), 0) % COLS.length]!;
@@ -117,6 +119,7 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
   // The project you opened. When a search or filter hides it: the first match, and it comes back when you clear the search.
   const cur = list.find((p) => p.id === open) ?? list.find((p) => p.id === shown.current) ?? GROUPS.map((k) => list.find((p) => p.status === k)).find(Boolean) ?? null;
   shown.current = cur?.id ?? null;
+  const mineClosed = live.filter((p) => p.myRole === "owner" && closed(p));
   const inv = live.find((p) => p.id === invite && p.myRole === "owner");
   if (cur && open === null) setOpen(cur.id); // a refresh never swaps the project you are looking at
   const Av = ({ uid, s = 24 }: { uid: string; s?: number }) => <i title={name(uid)} className="pt-av grid shrink-0 place-items-center rounded-full font-bold not-italic text-black" style={{ width: s, height: s, fontSize: s * 0.4, background: col(uid) }}>{ini(name(uid))}</i>;
@@ -132,8 +135,9 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
         {d.road && <button type="button" className="t" onClick={() => o.onPage("panel-roadmap")}>ROADMAP</button>}
         <span className="t" aria-current="page">PROJECT TRACKER</span>
         {(Object.keys(SCOPES) as Scope[]).map((s) => <button key={s} type="button" aria-pressed={scope === s && !type} onClick={() => pickScope(s)} className={`s ${scope === s && !type ? "on" : ""}`}>{SCOPES[s]}<span className="n">{live.filter((p) => inScope(p, s)).length}</span></button>)}
-        <h2>TYPES</h2>
-        {types.map((t) => { const n = live.filter((p) => p.category === t).length; return <button key={t} type="button" aria-pressed={type === t} onClick={() => pickType(t)} className={type === t ? "on" : ""}><Ic d={icon(t)} />{t}{n > 0 && <span className="n mut">{n}</span>}</button>; })}
+        <h2><button type="button" aria-expanded={allTypes} title={allTypes ? "Minimise the types" : "Show all types"} onClick={() => { keep("pj:types", allTypes ? "" : "open"); setAllTypes(!allTypes); }}>TYPES<span className="n">{allTypes ? "− Hide" : "＋ Show"}</span></button></h2>
+        {types.filter((t) => allTypes || t === type).map((t) => { const n = live.filter((p) => p.category === t).length; return <button key={t} type="button" aria-pressed={type === t} onClick={() => pickType(t)} className={type === t ? "on" : ""}><Ic d={icon(t)} />{t}{n > 0 && <span className="n mut">{n}</span>}</button>; })}
+        {mineClosed.length > 0 && <button type="button" className="cl" onClick={() => setClean(true)}>Clean up finished<span className="n">{mineClosed.length}</span></button>}
       </nav>
       <main className="pt-main" aria-label="Project Tracker">
         <header className="pt-head"><div>
@@ -144,11 +148,12 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
         {error && <p role="alert" className="late">⚠ {error}</p>}
         <NeedsYou d={d} hot={open} name={name} reload={load} onMsg={(m, ok) => setToast([m, ok])} onOpen={go} />
         <div className="pt-bar">
-          <button type="button" aria-pressed={stat === "all"} onClick={() => setStat("all")} className={`pt-chip ${stat === "all" ? "on" : ""}`} style={{ "--k": "var(--c)", "--i": "#c9f6ff" } as React.CSSProperties}>All&nbsp; {base.length}</button>
+          <button type="button" aria-pressed={stat === "all"} onClick={() => setStat("all")} className={`pt-chip ${stat === "all" ? "on" : ""}`} style={{ "--k": "var(--c)", "--i": "var(--c)" } as React.CSSProperties}>All&nbsp; {base.length}</button>
           {GROUPS.map((k) => <button key={k} type="button" aria-pressed={stat === k} onClick={() => setStat(k)} className={`pt-chip ${stat === k ? "on" : ""}`} style={kv(k)}>{STAT[k][0]}&nbsp; {base.filter((p) => p.status === k).length}</button>)}
           <select className="pt-sel" aria-label="Which projects" value={scope} onChange={(e) => pickScope(e.target.value as Scope)}>{(Object.keys(SCOPES) as Scope[]).map((s) => <option key={s} value={s}>{SCOPES[s]}</option>)}</select>
           <select className="pt-sel" aria-label="Project type" value={type} onChange={(e) => { setType(e.target.value); setScope("all"); }}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a project or task" aria-label="Find a project or task" />
+          {(stat === "done" || stat === "cancel") && mineClosed.length > 0 && <button type="button" className="pt-b" onClick={() => setClean(true)}>Clean up</button>}
           <div className="pt-views" role="group" aria-label="View">{(["list", "details", "board"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={view === v ? "on" : ""}>{v[0]!.toUpperCase() + v.slice(1)}</button>)}</div></div>
         {!list.length && <div className="pt-g pt-no">{live.length ? <>No project here. <button type="button" className="pt-lk" onClick={clear}>Show all projects</button></> : "No projects yet. Press ＋ New project."}</div>}
         {list.length > 0 && view === "list" && <div className="pt-g pt-tw"><table className="pt-tb"><thead><tr><th scope="col">Project</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col" style={{ width: "22%" }}>Progress</th><th scope="col">Due</th></tr></thead><tbody>
@@ -166,6 +171,7 @@ export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn:
         onSave={async (v) => { const r = await run(form.id ? { action: "update", id: form.id, ...v } : { action: "create", ...v }); if (!r.error) { setForm(null); if (r.id) go(r.id); } }} setToast={setToast} />}
       {inv && <Invite key={inv.id} p={inv} d={d} busy={busy} btn={btn} go={goB} Av={Av} onClose={() => setInvite(null)}
         onSend={async (invites, message) => { const r = await run({ action: "invite", id: inv.id, invites, message }); if (!r.error) setInvite(null); }} />}
+      {clean && <CleanUp l={mineClosed} road={!!d.road} busy={busy} btn={btn} onClose={() => setClean(false)} onDelete={async (ids, keepRoad) => { const r = await run({ action: "closed.delete", ids, keep: keepRoad }); if (!r.error) { (r.ids ?? []).forEach((x) => drafts.current.delete(x)); setClean(false); setOpen(null); } }} />}
       {toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 flex min-h-[44px] max-w-[90vw] -translate-x-1/2 items-center gap-3 border border-l-4 bg-panel px-5 py-3 text-[15px] font-bold ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}><span>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</span>{!toast[1] && <button type="button" onClick={() => setToast(null)} className="pt-b">Close</button>}</div>}
     </div>
   );
@@ -273,7 +279,7 @@ function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: Run; runRoad: Run
     const info = [k.priority === "high" && !k.done ? "▲ High" : "", k.assigneeUid ? name(k.assigneeUid) : sub ? "" : "Nobody yet", k.due ? (late ? `⚠ ${dueText(daysTo(k.due))}` : `due ${day(k.due)}`) : "", kids.length ? `${nd} of ${kids.length} sub-tasks` : ""].filter(Boolean).join(" · ");
     return <div key={k.id} className={`${sub ? "pt-kid" : "pt-tk"} ${ed === k.id || adding ? "use" : ""} ${late ? "od" : ""}`}><div className="pt-tr">
       <button type="button" role="checkbox" aria-checked={k.done} disabled={!edit || busy} onClick={() => void run({ action: "task.update", id: x.id, taskId: k.id, patch: { done: !k.done } }, true)} className={`pt-ck ${k.done ? "y" : ""}`}><i aria-hidden="true">{k.done ? "✓" : ""}</i><span><span className="x">{k.title}</span>{info && <small className={late ? "late" : ""}>{info}</small>}</span></button>
-      {!sub && <span className="pt-st" style={st === "todo" ? ({ "--k": "#6f8a98", "--i": "#c5d8e2" } as React.CSSProperties) : kv(st)}>{k.done ? "Done" : nd ? "In progress" : "To do"}</span>}
+      {!sub && <span className="pt-st" style={st === "todo" ? ({ "--k": "#7d8a99", "--i": "#b9c4d0" } as React.CSSProperties) : kv(st)}>{k.done ? "Done" : nd ? "In progress" : "To do"}</span>}
       {!sub && edit && <button type="button" className="pt-b go" aria-label={`Add a sub-task to ${k.title}`} onClick={() => { setAdd(adding ? "" : k.id); setDr({ sub: "" }); }}>＋ Sub-task</button>}
       {edit && <button type="button" className="pt-b sq" aria-expanded={ed === k.id} aria-label={`Change ${k.title}`} onClick={() => setEd(ed === k.id ? "" : k.id)}>⋯</button>}</div>
       {ed === k.id && edit && <EditTask key={JSON.stringify([k.title, k.assigneeUid, k.priority, k.due])} k={k} team={team} name={name} busy={busy} first={same[0] === k} last={same.at(-1) === k} onMove={(by) => move(k, by)}
@@ -326,7 +332,7 @@ function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: Run; runRoad: Run
       <div className="pt-f"><span>Owner</span><span className="pt-ov">{name(x.ownerUid)}</span></div>
       {owner ? <>
         <label className="pt-f"><span>Type</span><select value={x.category} disabled={busy} onChange={(e) => update({ category: e.target.value })}>{p.types.filter((c) => c === x.category || p.d.categories.includes(c)).map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label className="pt-f"><span>Priority</span><select value={x.priority} disabled={busy} onChange={(e) => update({ priority: e.target.value })} style={x.priority === "high" ? { borderColor: "#f0555a" } : undefined}><option value="high">▲ High</option><option value="med">■ Medium</option><option value="low">▼ Low</option></select></label>
+        <label className="pt-f"><span>Priority</span><select value={x.priority} disabled={busy} onChange={(e) => update({ priority: e.target.value })} style={x.priority === "high" ? { borderColor: "var(--bad)" } : undefined}><option value="high">▲ High</option><option value="med">■ Medium</option><option value="low">▼ Low</option></select></label>
         <div className="pt-f"><span>Due date</span><LateInput type="date" label="Due date" value={x.deadline} onSave={(v) => void run({ action: "update", id: x.id, deadline: v }, true, true)} /></div>
         <label className="pt-f"><span>Who sees it</span><select value={x.privacy} disabled={busy} onChange={async (e) => { const v = e.target.value; if (v === "private" && x.members.length && !(await askBox("MAKE IT PRIVATE?\n\nThe team keep their place, but they can't see the project while it is private.", { go: "MAKE PRIVATE", tone: "warn" }))) return; update({ privacy: v }); }}><option value="invite">People you invite</option><option value="private">Only you</option></select></label>
         {(MODS.includes(x.category) || !!x.cls) && <div className="pt-f"><span>Class name</span><LateInput label="Class name" max={60} placeholder="Optional" value={x.cls ?? ""} onSave={(v) => void run({ action: "update", id: x.id, cls: v }, true, true)} /></div>}</>
@@ -401,6 +407,25 @@ function Shell(p: { title: string; onClose: () => void; children: React.ReactNod
       <div className="flex items-center border-b border-cyan/10 px-4 py-3"><b className="font-head text-[17px] tracking-[2.5px] text-white">{p.title}</b><button type="button" aria-label="Close" onClick={p.onClose} className="ml-auto text-dim hover:text-white">✕</button></div>
       <div className="px-4 py-3">{p.children}</div>
       <div className="flex justify-end gap-2 border-t border-cyan/10 bg-[#080b10] px-4 py-3">{p.foot}</div></div></div>;
+}
+
+const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
+/** Clean up: delete your own finished and cancelled projects, and see what that does for the database. */
+function CleanUp(p: { l: Proj[]; road: boolean; busy: boolean; btn: string; onClose: () => void; onDelete: (ids: string[], keepRoad: boolean) => Promise<void> }) {
+  const [info, setInfo] = useState<{ sizes?: Record<string, number>; storage?: { usedMb: number; capMb: number } | null; error?: string } | null>(null);
+  const [tick, setTick] = useState<Set<string>>(new Set());
+  const [road, setRoad] = useState(true);
+  useEffect(() => { let on = true; void window.cn.hub.projectsAction({ action: "closed" }).catch(() => ({ error: "No answer from the app" })).then((r) => { if (on) setInfo(r); }); return () => { on = false; }; }, []);
+  const l = [...p.l].sort((a, b) => (a.deadline || "9").localeCompare(b.deadline || "9") || a.title.localeCompare(b.title)), pick = l.filter((x) => tick.has(x.id)), all = pick.length === l.length, n = pick.length;
+  const sum = (a: Proj[]) => a.reduce((s, x) => s + (info?.sizes?.[x.id] ?? 0), 0), st = info?.storage, onRoad = pick.filter((x) => x.road).length;
+  const del = async () => { if (await askBox(`DELETE ${n} PROJECT${n === 1 ? "" : "S"}?\n\n${n === 1 ? `${pick[0]!.title}\n\n` : ""}All tasks, images, notes and comments are removed.${onRoad ? (road ? ` The Roadmap keeps ${onRoad} of them.` : ` ${onRoad} Roadmap point${onRoad === 1 ? " is" : "s are"} deleted too.`) : ""}`)) await p.onDelete(pick.map((x) => x.id), road); };
+  return <Shell title="CLEAN UP FINISHED PROJECTS" onClose={p.onClose} foot={<><button type="button" onClick={p.onClose} className={p.btn}>CANCEL</button><button type="button" disabled={p.busy || !n || !info?.sizes} onClick={() => void del()} className="min-h-[40px] border border-bad bg-bad/10 px-4 text-[13px] text-bad hover:bg-bad/20 disabled:opacity-40">{n ? `DELETE ${n} PROJECT${n === 1 ? "" : "S"}` : "DELETE"}</button></>}>
+    <div className="pt-cu">
+      {info?.error ? <p role="alert" className="text-bad">⚠ {info.error}. You can't delete now. Close this window and try again.</p> : <p>{!info ? "Reading the sizes…" : <>{st && <>Database: <b>{st.usedMb.toFixed(1)} MB of {st.capMb} MB</b> used ({((st.usedMb / st.capMb) * 100).toFixed(1)} %). </>}These {l.length} projects use <b>{kb(sum(l))}</b>.</>}</p>}
+      <label className="al"><input type="checkbox" checked={all} ref={(e) => { if (e) e.indeterminate = n > 0 && !all; }} onChange={() => setTick(all ? new Set() : new Set(l.map((x) => x.id)))} /><b>Select all</b><small>{n ? `${n} selected${info?.sizes ? `, ${kb(sum(pick))}` : ""}` : "Nothing selected"}</small></label>
+      <div className="ls">{l.map((x) => <label key={x.id}><input type="checkbox" checked={tick.has(x.id)} onChange={() => { const s = new Set(tick); if (!s.delete(x.id)) s.add(x.id); setTick(s); }} /><span className="pt-ov">{x.title}<small>{STAT[x.status][0]} · {x.category}{x.deadline ? ` · ${day(x.deadline)}` : ""}{x.road ? " · On the Roadmap" : ""}</small></span><small>{info?.sizes?.[x.id] ? kb(info.sizes[x.id]!) : ""}</small></label>)}</div>
+      {p.road && <label className="al"><input type="checkbox" checked={road} onChange={() => setRoad(!road)} /><span><b>Keep them on the Roadmap</b><small>{road ? "The pictures stay the same. Cancelled ones stay hidden." : "Their Roadmap points are deleted too, and the pictures change."}</small></span></label>}
+    </div></Shell>;
 }
 
 function ProjForm(p: { p: Partial<Proj>; cats: string[]; busy: boolean; btn: string; go: string; onClose: () => void; onSave: (v: Record<string, unknown>) => void; setToast: (t: [string, boolean]) => void }) {

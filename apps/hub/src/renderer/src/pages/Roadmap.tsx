@@ -129,7 +129,7 @@ export function Roadmap() {
 
   if (!d) return <main className="grid min-w-0 flex-1 place-items-center p-6 text-center text-[14px] text-dim">{error ? <div><p className="text-bad">⚠ {error}</p><button type="button" onClick={() => void load()} className={`${btn} border-cyan text-cyan`}>Try again</button></div> : "Loading…"}</main>;
   const note = toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 flex min-h-[44px] max-w-[90vw] -translate-x-1/2 items-center gap-3 border border-l-4 bg-panel px-5 py-3 text-[14px] font-bold ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}><span>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</span>{!toast[1] && <button type="button" onClick={() => setToast(null)} className="min-h-[34px] border border-white/25 px-3 text-[13px] font-normal text-white">Close</button>}</div>;
-  if (send && d.boss) return <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Send roadmap update"><SendUpdate d={d} note={hello} onBack={() => { setSend(false); setBack(true); }} onDone={(m, ok) => { setToast([m, ok]); void load(); }} />{note}</main>;
+  if (send && d.boss) return <main className="relative min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Send roadmap update"><SendUpdate d={d} note={hello} onBack={() => { setSend(false); setBack(true); }} onDone={(m, ok) => { setToast([m, ok]); void load(); }} />{note}</main>;
 
   const auto = cur && e && e.proj === cur.proj ? cur.byProj : 0;
   const Y = year ?? d.year, tabOf = (p: RoadPoint) => (p.q.startsWith(`${Y}-`) ? Number(p.q.slice(-1)) : 0);
@@ -144,9 +144,9 @@ export function Roadmap() {
     if (await act({ action: "create", title, from: { title, when: T ? `Q${T} ${Y}` : "", stage: "next", list: "staff", bullets: [], images: [], proj: "" } }, (id) => id)) setName("");
   };
   return (
-    <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Roadmap">
+    <main className="relative min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Roadmap">
       <div className="flex flex-wrap items-center gap-2.5"><h1 className="m-0 font-head text-[24px] font-bold tracking-[4px] text-cyan">ROADMAP</h1><span className="flex-1" />
-        {d.boss && <button type="button" ref={(b) => { if (b && back) { b.focus(); setBack(false); } }} onClick={async () => { if (await leave()) { show(cur); setSend(true); } }} className={`${btn} border-gold bg-gold/20 text-[#f0d070]`}>Send update →</button>}</div>
+        {d.boss && <button type="button" ref={(b) => { if (b && back) { b.focus(); setBack(false); } }} onClick={async () => { if (await leave()) { show(cur); setSend(true); } }} className={`${btn} border-gold bg-gold/20 text-[#f0d070]`}>Preview and send →</button>}</div>
       {error && <p role="alert" className="mb-0 mt-3 border-l-[3px] border-bad bg-bad/10 px-3 py-2 text-[13px] text-white">⚠ {error}</p>}
       <Picture d={d} year={Y} years={years} onYear={(y) => { setYear(y); setTab(null); }} />
       <section aria-label={`Points in ${Y}`} className="mt-5 flex flex-col gap-2">
@@ -177,7 +177,7 @@ export function Roadmap() {
               {e.images.map((u, i) => <figure key={u} className="relative m-0 aspect-[16/10] overflow-hidden border border-cyan/30 bg-[#10212c]"><img src={u} alt={`Picture ${i + 1} of ${e.title}`} className="h-full w-full object-cover" />
                 <figcaption className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-black/75 px-1.5 text-[12px]">{i === 0 ? <span className="flex-1 text-cyan">Cover</span> : <button type="button" onClick={() => up({ images: [u, ...e.images.filter((x) => x !== u)] })} className="min-h-[34px] flex-1 text-left text-white hover:underline">Make cover</button>}
                   <button type="button" aria-label={`Remove picture ${i + 1}`} onClick={() => up({ images: e.images.filter((x) => x !== u) })} className="min-h-[34px] px-2 text-bad hover:underline">Remove</button></figcaption></figure>)}
-              {e.images.length < 6 && <label className="grid aspect-[16/10] cursor-pointer place-items-center border-2 border-dashed border-cyan/50 text-[14px] text-cyan focus-within:outline focus-within:outline-2 focus-within:outline-amber hover:bg-cyan/5">{busy ? "Please wait…" : "＋ Upload or drop"}<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} className="sr-only" onChange={(x) => { void upload([...(x.target.files ?? [])]); x.target.value = ""; }} /></label>}
+              {e.images.length < 6 && <label className="relative grid aspect-[16/10] cursor-pointer place-items-center border-2 border-dashed border-cyan/50 text-[14px] text-cyan focus-within:outline focus-within:outline-2 focus-within:outline-amber hover:bg-cyan/5">{busy ? "Please wait…" : "＋ Upload or drop"}<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} className="sr-only" onChange={(x) => { void upload([...(x.target.files ?? [])]); x.target.value = ""; }} /></label>}
             </div><span className="text-[13px] text-[#aebdcc]">PNG, JPG or WebP, up to 10 MB each. The cover goes in the Discord post when supporters may see the point.</span></div>
           <div className="flex flex-col gap-2"><h2 className="m-0 font-head text-[17px] font-bold text-cyan">What is in it</h2>
             {e.bullets.map((b, i) => <div key={i} className="flex items-center gap-2 border border-white/[.08] bg-[#0e151c] pl-3"><label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-3 text-[14px] text-white"><input type="checkbox" checked={b.done} onChange={() => up({ bullets: e.bullets.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })} className="h-5 w-5 accent-[#22e07a]" /><span className="min-w-0 break-words">{b.text}</span></label>
@@ -314,7 +314,8 @@ function SendUpdate(p: { d: RoadData; note: { current: { sup: string; all: strin
   const box = "h-[22px] w-[22px] shrink-0 accent-[#00d9ff]";
   return <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
     <button type="button" onClick={p.onBack} className="min-h-[40px] text-[13.5px] text-cyan hover:underline">← Back to roadmap</button>
-    <h1 ref={head} tabIndex={-1} className="mb-5 mt-1 outline-none font-head text-[24px] font-bold tracking-[4px] text-cyan">SEND ROADMAP UPDATE</h1>
+    <h1 ref={head} tabIndex={-1} className="mb-2 mt-1 outline-none font-head text-[24px] font-bold tracking-[4px] text-cyan">SEND ROADMAP UPDATE</h1>
+    <p className="mb-5 mt-0 text-[14px] text-[#c6d0da]">Opening this page sends nothing. Check the Discord post here first. To send it, press the Send button at the bottom two times.</p>
     <div className="flex flex-wrap items-start gap-6">
       <section aria-label="Update" className="flex min-w-0 flex-[1_1_440px] flex-col gap-5">
         <div className="flex flex-col gap-1.5"><h2 className="m-0 text-[16px] font-normal text-white">Points to include</h2>

@@ -286,7 +286,7 @@ declare global {
         officersAction(body: Record<string, unknown>): Promise<{ ok?: boolean; saved?: number; error?: string }>;
         roles(): Promise<RaData | { error: string }>;
         rolesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; changed?: number; error?: string }>;
-        projectsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean }>;
+        projectsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean; /** action "closed": bytes per finished project + the whole database */ sizes?: Record<string, number>; /** "closed.delete": what was really deleted */ ids?: string[]; storage?: { usedMb: number; capMb: number } | null }>;
         sendAction(body: Record<string, unknown>): Promise<{ ok?: boolean; msg?: string; error?: string }>;
         setStatus(s: { state: string; note?: string; untilISO?: string | null }): Promise<{ ok?: boolean; error?: string }>;
       };

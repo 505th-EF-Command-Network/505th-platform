@@ -3,6 +3,7 @@ import { TerminalDoc } from "@505th/db";
 import { can } from "@/lib/terminal/access";
 import { memberName, photoOf } from "@/lib/hub/members";
 import { saveAlert } from "@/lib/notify";
+import { storage } from "@/lib/net/core";
 import { TYPES, cleanLink, notesClash, remindWait, setDone, viewFor } from "./view-core";
 import { fromProject } from "@/lib/roadmap/picture-core";
 import type { Stage } from "@/lib/roadmap/post-core";
@@ -196,6 +197,9 @@ export async function projectAction(w: Who, b: U, v4 = false) {
     await audit(w, "PROJECT CREATED", `${title} — via ${w.source}`);
     return { ok: true, id, msg: "Project created" };
   }
+
+  if (action === "closed") return closedSizes(w);
+  if (action === "closed.delete") return deleteClosed(w, b);
 
   const id = String(b.id ?? "");
   if (action === "invite.seen") return markSeen(w, id, b.inviteAt);
@@ -432,15 +436,74 @@ export async function projectAction(w: Who, b: U, v4 = false) {
   return { ok: true, msg: note || res.msg, ...(note ? { warn: true } : {}) }; // warn = saved, but someone wasn't alerted: always show it
 }
 
-/** Delete — owner only. */
+/**
+ * Deletes one project, exactly as it is now: when someone saves at the same time, it looks again (may = the rules, checked each time).
+ * 1. Its roadmap point gets a note (`gone`): the stage and date from the project, and the type of a finished one, so the pictures don't change. The note does
+ *    nothing while the project is there, so a stop halfway shows nothing wrong (roadmap/load.ts reads it).
+ * 2. The project goes. 3. The note becomes the point's own text and the link goes, or the point is deleted, but only with the rules of the Roadmap. A cancelled
+ *    one goes to Staff only: it was hidden, and it must not come out now. Then the open invites and the stars.
+ */
+async function removeProject(w: Who, id: string, may: (p: Project) => boolean, keep: boolean): Promise<{ p: Project; stay: number; odd: boolean } | null> {
+  for (let i = 0; i < 3; i++) {
+    const d = (await TerminalDoc.findById(`${P}/${id}`, { data: 1, updateTime: 1 }).lean()) as U | null, p = d?.data as Project | undefined;
+    if (!p || !may(p)) return null;
+    const pts = { parent: "roadmap", "data.proj": id }, l = (await TerminalDoc.find(pts, { data: 1 }).lean()) as U[];
+    const notes = l.map((r) => {
+      const old = { stage: r.data.stage as Stage, when: String(r.data.when ?? "") }, { off, stage, when } = fromProject(old, p);
+      // Only what the project changes, so a date that someone types in the point right now is not lost.
+      return { off, type: p.status === "done" && p.privacy !== "private" ? p.category : "", ...(stage !== old.stage ? { stage } : {}), ...(when !== old.when ? { when } : {}) };
+    });
+    for (const [n, r] of l.entries()) await TerminalDoc.updateOne({ _id: r._id, "data.proj": id }, { $set: { "data.gone": notes[n] } });
+    if (!(await TerminalDoc.deleteOne({ _id: `${P}/${id}`, updateTime: d!.updateTime })).deletedCount) continue;
+    let stay = 0, odd = false;
+    try {
+      const road = can(w.role, w.access, "road"), boss = w.role === "commander" || w.role === "developer";
+      for (const [n, r] of l.entries()) {
+        const { off, ...own } = notes[n]!;
+        if (!keep && road && (boss || r.data.createdBy === w.uid)) await TerminalDoc.deleteOne({ _id: r._id, "data.proj": id });
+        else { if (!keep) stay++; await TerminalDoc.updateOne({ _id: r._id, "data.proj": id }, { $set: { "data.proj": "", ...Object.fromEntries(Object.entries(own).map(([k, v]) => [`data.${k}`, v])), ...(off ? { "data.list": "staff", "data.reveal": "" } : {}), updateTime: new Date() }, $unset: { "data.gone": 1 } }); }
+      }
+      for (const m of p.members) if (m.status === "pending") await clearInvite(id, m.uid);
+      await TerminalDoc.updateMany({ parent: STARS, "data.ids": id }, { $pull: { "data.ids": id } });
+    } catch (e) { odd = true; console.error("[projects] clean-up after delete:", e); }
+    return { p, stay, odd };
+  }
+  throw new ProjError("Someone else saved at the same time — try again.", 409);
+}
+
+/** Delete — owner only. The roadmap point stays as it is. */
 export async function deleteProject(w: Who, id: string) {
   if (!ID.test(id)) throw new ProjError("Bad request.");
-  const d = await TerminalDoc.findById(`${P}/${id}`, { data: 1 }).lean();
-  const p = d?.data as Project | undefined;
-  if (!p || roleIn(p, w.uid) === null) throw new ProjError("Project not found.", 404);
-  if (p.ownerUid !== w.uid) throw new ProjError("Only the owner can delete the project.", 403);
-  await TerminalDoc.deleteOne({ _id: `${P}/${id}` });
-  for (const m of p.members) if (m.status === "pending") await clearInvite(id, m.uid);
-  await audit(w, "PROJECT DELETED", `${p.title} — via ${w.source}`);
+  const r = await removeProject(w, id, (p) => {
+    if (roleIn(p, w.uid) === null) throw new ProjError("Project not found.", 404);
+    if (p.ownerUid !== w.uid) throw new ProjError("Only the owner can delete the project.", 403);
+    return true;
+  }, true);
+  if (!r) throw new ProjError("Project not found.", 404);
+  await audit(w, "PROJECT DELETED", `${r.p.title} — via ${w.source}`);
   return { ok: true, msg: "Project deleted" };
+}
+
+const CLOSED = { $in: ["done", "cancel"] };
+/** Your own finished and cancelled projects: how much database space each one takes, and the whole database. */
+async function closedSizes(w: Who) {
+  const l = (await TerminalDoc.aggregate([{ $match: { parent: P, "data.ownerUid": w.uid, "data.status": CLOSED } }, { $project: { docId: 1, bytes: { $bsonSize: "$$ROOT" } } }])) as { docId: string; bytes: number }[];
+  return { ok: true, sizes: Object.fromEntries(l.map((x) => [x.docId, x.bytes])), storage: await storage() };
+}
+/** Delete many at once: only your own, and only while they are Done or Cancelled. */
+async function deleteClosed(w: Who, b: U) {
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))].filter((x) => ID.test(x));
+  if (!ids.length) throw new ProjError("Pick at least one project.");
+  if (ids.length > 200) throw new ProjError("Pick up to 200 projects at a time.");
+  const gone: string[] = [], names: string[] = [], bad: string[] = []; let stay = 0, odd = false;
+  const one = async (id: string) => {
+    const r = await removeProject(w, id, (p) => p.ownerUid === w.uid && (p.status === "done" || p.status === "cancel"), b.keep !== false).catch(() => null); // one that fails must not stop the rest
+    if (!r) return void bad.push(id);
+    gone.push(id); names.push(r.p.title); stay += r.stay; odd ||= r.odd;
+  };
+  for (let i = 0; i < ids.length; i += 10) await Promise.all(ids.slice(i, i + 10).map(one));
+  if (!gone.length) throw new ProjError("Nothing deleted. These projects are not finished, not yours, or someone just changed them.", 409);
+  await audit(w, "PROJECTS DELETED", `${gone.length} finished: ${names.join(", ")}`.slice(0, 480));
+  const more = [bad.length ? `${bad.length} not deleted: not finished any more, not yours, or just changed.` : "", stay ? `${stay} Roadmap point${stay === 1 ? "" : "s"} stayed: only the person who added a point can delete it.` : "", odd ? "Something was left behind. Check the Roadmap." : ""].filter(Boolean);
+  return { ok: true, ids: gone, warn: more.length > 0, msg: [`${gone.length} project${gone.length === 1 ? "" : "s"} deleted${more.length ? "." : ""}`, ...more].join(" ") };
 }

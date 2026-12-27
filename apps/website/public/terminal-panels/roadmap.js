@@ -170,7 +170,7 @@ function sendHtml() {
   const why = !S.post && !S.pin && !S.pub ? "Pick where to send it" : S.post && !ids.length ? "Pick at least one point" : (S.post || S.pin) && !L.length ? "No points for supporters yet" : "";
   const wait = [S.pv?.update?.pic, S.pv?.pinned?.pic, S.pv?.pub?.pic].some((h) => h && !picOf(h)); // you see the picture before you can send it
   const ck = (k, l, off, hot) => `<label class="ck${off ? " off" : ""}${hot ? " hot" : ""}"><input type="checkbox" data-s="${k}" ${S[k] && !off ? "checked" : ""} ${off ? "disabled" : ""}>${l}</label>`;
-  return `<button class="lk" data-x="back" ${busy ? "disabled" : ""}>← Back to roadmap</button><div class="h1 sh" role="heading" aria-level="1" tabindex="-1" style="border:0;outline:0">SEND ROADMAP UPDATE</div><div class="co"><section class="sl" aria-label="Update" ${busy ? "inert" : ""}><h3>Points to include</h3>
+  return `<button class="lk" data-x="back" ${busy ? "disabled" : ""}>← Back to roadmap</button><div class="h1 sh" role="heading" aria-level="1" tabindex="-1" style="border:0;outline:0">SEND ROADMAP UPDATE</div><p class="nt" style="font-size:14px;color:#c6d0da">Opening this page sends nothing. Check the Discord post here first. To send it, press the Send button at the bottom two times.</p><div class="co"><section class="sl" aria-label="Update" ${busy ? "inert" : ""}><h3>Points to include</h3>
     ${L.map((x) => `<label class="ck pt"><input type="checkbox" data-s="pt" data-k="${esc(x.id)}" ${ids.includes(x.id) ? "checked" : ""}><span>${esc(x.title)}${x.pct !== null && x.stage !== "done" ? `: ${x.pct}% done` : ""}</span><small>${x.post === "sent" ? "Already sent" : x.post === "changed" ? "Changed" : "New"}</small></label>`).join("") || '<p class="no">No point is for supporters yet.</p>'}
     ${h[0] + h[1] ? `<p class="hd">${h[0] + h[1]} can't be picked: ${h[0]} Surprise, ${h[1]} Staff only. Their names never go in a post.</p>` : ""}
     <label class="ms">Message for supporters<textarea rows="3" maxlength="1500" data-s="msg" ${S.post ? "" : "disabled"}>${esc(S.msg)}</textarea></label><h3>Send to #patreon-net</h3>
@@ -200,7 +200,7 @@ function draw() {
   if (!D) { root.innerHTML = `<div class="empty">${error ? `⚠ ${esc(error)}<br><br><button class="bt" data-x="retry">Try again</button>` : "LOADING…"}</div>`; return; }
   // Keep the keyboard (and the text cursor) where it was.
   const f = document.activeElement, k = root.contains(f) && f !== root ? keyOf(f) : null, at = k && "selectionStart" in f ? [f.selectionStart, f.selectionEnd] : null;
-  root.innerHTML = S ? sendHtml() : `<div class="tp"><div class="h1">ROADMAP</div>${D.boss ? '<button class="bt gd" data-x="opensend">Send update →</button>' : ""}</div>${error ? `<p class="er" role="alert">⚠ ${esc(error)}</p>` : ""}${pictureHtml()}${rowsHtml()}${editHtml()}`;
+  root.innerHTML = S ? sendHtml() : `<div class="tp"><div class="h1">ROADMAP</div>${D.boss ? '<button class="bt gd" data-x="opensend">Preview and send →</button>' : ""}</div>${error ? `<p class="er" role="alert">⚠ ${esc(error)}</p>` : ""}${pictureHtml()}${rowsHtml()}${editHtml()}`;
   if (k) { const el = [...root.querySelectorAll("button,input,select,textarea")].find((b) => keyOf(b) === k); if (el) { el.focus({ preventScroll: true }); if (at && at[0] !== null) try { el.setSelectionRange(at[0], at[1]); } catch { /* not a text box */ } } }
 }
 /** While typing only the small parts change, so the text box is never replaced. */
