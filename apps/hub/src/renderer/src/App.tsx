@@ -177,6 +177,8 @@ function Shell({ net }: { net: NetState }) {
   }, [setPage]);
   // ── Settings v2: Hub lock, cheat sheet, "while you were away" ──
   const [locked, setLocked] = useState(false);
+  // Project Tracker has its own menu (approved mock 27 Dec). "Main menu" there brings the normal side menu back.
+  const [pjMenu, setPjMenu] = useState(() => { try { return localStorage.getItem("pj:menu") !== "main"; } catch { return true; } });
   const [cheat, setCheat] = useState(false);
   const [away, setAway] = useState(0);
   const canLock = !!settings?.security.pinHash;
@@ -225,8 +227,8 @@ function Shell({ net }: { net: NetState }) {
       <UpdateBanner />
       {away > 0 && <AwayBanner count={away} onOpen={() => { setAway(0); setPage("panel-alerts"); }} onClose={() => setAway(0)} />}
       <div className="flex min-h-0 flex-1">
-        <SideNav sum={data} ov={ov} page={page} onPage={setPage} onHover={preload} prefs={settings && settings.look.side !== "full" ? { ...navP, rail: true } : navP} onPrefs={(n) => { setNav(n); save({ nav: n }); }}
-          onStatus={(s) => void setStatus(s)} onMyFile={() => setMyFile(true)} onSignOut={() => void window.cn.auth.logout()} version={version} />
+        <div className={page === "panel-projects" && pjMenu ? "hidden" : "contents"}><SideNav sum={data} ov={ov} page={page} onPage={setPage} onHover={preload} prefs={settings && settings.look.side !== "full" ? { ...navP, rail: true } : navP} onPrefs={(n) => { setNav(n); save({ nav: n }); }}
+          onStatus={(s) => void setStatus(s)} onMyFile={() => setMyFile(true)} onSignOut={() => void window.cn.auth.logout()} version={version} /></div>
         {/* Pages stay mounted after the first visit (hidden), so switching back is instant; live topics keep them fresh. */}
         {(visited.includes(page) ? visited : [...visited, page]).map((pg) => (
           <div key={pg} className={pg === page ? "contents" : "hidden"} aria-hidden={pg !== page}>
@@ -244,7 +246,7 @@ function Shell({ net }: { net: NetState }) {
           : pg === "panel-tickets" ? <Tickets me={data.me.role} />
           : pg === "panel-transmission" || pg === "panel-send" ? <Transmission access={data.me.access} />
           : pg === "panel-roadmap" ? <Roadmap />
-          : pg === "panel-projects" ? <Projects onPage={setPage} />
+          : pg === "panel-projects" ? <Projects onPage={setPage} own={pjMenu} onOwn={(v) => { setPjMenu(v); try { localStorage.setItem("pj:menu", v ? "own" : "main"); } catch { /* storage off */ } }} />
           : pg === "panel-msg2" ? <Messages me={data.me.role} active={pg === page && !locked} />
           : pg === "panel-hubaccess" ? <HubAccess />
           : pg === "panel-officers" ? <Officers />

@@ -31,11 +31,13 @@ export type AuthState =
   | { status: "offline"; error: string };
 export type MyStatus = { state: "online" | "dnd" | "invisible" | "offline"; note?: string; untilISO?: string | null };
 export type StaffRow = { uid: string; name: string; role: string; level: number; state: "online" | "dnd" | "offline"; page: string; tz?: string; where?: "hub" | "terminal" | "both" | ""; voice?: string; discord?: string; usage?: { weekMins: number; days: number; bars: number[]; lastISO: string } | null; lastSeenISO?: string; note: string; until: string | null; photo: string | null };
-/** Roadmap (website lib/roadmap/core.ts). list: staff · surprise · sup (supporters). post: new / changed / sent since the last update. */
-export type RoadPoint = { id: string; version: string; title: string; when: string; stage: "done" | "now" | "next" | "later"; list: "staff" | "surprise" | "sup"; bullets: { text: string; done: boolean }[]; images: string[]; proj: string; tease: boolean; reveal: string;
-  pct: number | null; projName: string; canDelete: boolean; updatedBy: string; updatedAtISO: string; post: "" | "new" | "changed" | "sent" };
-export type RoadData = { boss: boolean; today: string; projects: { id: string; title: string }[]; points: RoadPoint[] };
-export type RoadEmbed = { title: string; description: string; image: string };
+/** Roadmap (website lib/roadmap/core.ts). list: staff · surprise · sup (Patreon only) · all (everyone). post: new / changed / sent since the last update. */
+export type RoadPoint = { id: string; version: string; title: string; when: string; stage: "done" | "now" | "next" | "later"; list: "staff" | "surprise" | "sup" | "all"; bullets: { text: string; done: boolean }[]; images: string[]; proj: string; tease: boolean; reveal: string;
+  /** off = its project is cancelled · byProj: 1 = the project fills the stage, 2 = also the date · q = "2027-1", its quarter */
+  off: boolean; byProj: 0 | 1 | 2; q: string; rev: string; pct: number | null; projName: string; canDelete: boolean; updatedBy: string; updatedAtISO: string; post: "" | "new" | "changed" | "sent" };
+export type RoadData = { boss: boolean; today: string; year: number; projects: { id: string; title: string }[]; points: RoadPoint[] };
+/** pic = the fingerprint of the Roadmap picture in this post (in place of image). */
+export type RoadEmbed = { title: string; description: string; image: string; pic?: string };
 /** Alert Centre (website lib/alerts/core.ts). ask = needs an answer · you = for you · fyi = good to know, joined by kind. */
 export type AlertRow = { id: string; type: string; event: string; title: string; body: string; read: boolean; at: string; projectId: string; noteId: string; convId: string };
 export type AlertCentreData = { ask: { key: string; kind: "invite" | "ticket" | "bct"; title: string; body: string; at: string; projectId: string }[]; you: AlertRow[];
@@ -142,12 +144,14 @@ export type SentMsg = { id: string; kind: string; channelName: string; content: 
 export type SendData = { channels: { id: string; name: string; parentName: string; canSend: boolean }[]; roles: { id: string; name: string; color: string }[];
   emojis: { id: string; name: string; animated: boolean; url: string }[]; members: { discordId: string; name: string }[]; gallery: { id: string; url: string; name: string }[]; sent: SentMsg[] };
 export type ProjTask = { id: string; title: string; done: boolean; doneAtISO?: string | null; assigneeUid: string; due: string; priority: "high" | "med" | "low"; parent: string | null; createdBy: string };
-export type Proj = { id: string; title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done"; deadline: string;
+export type Proj = { id: string; title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done" | "cancel"; deadline: string;
   privacy: "private" | "invite"; ownerUid: string; members: { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string; seenISO?: string; remindedISO?: string; joinedISO?: string }[];
   tasks: ProjTask[]; images: { url: string; name: string; by: string; atISO: string }[]; comments: { id: string; uid: string; text: string; atISO: string }[];
   activity: { atISO: string; icon: string; text: string }[]; createdAtISO: string; updatedAtISO: string; myRole: "owner" | "editor" | "viewer" | "pending" | null;
   /** The roadmap point linked to this project (null = none, or no Roadmap access). */
-  road?: { id: string; title: string; list: string; when: string } | null };
+  road?: { id: string; title: string; list: string; when: string; stage?: string; version?: string; canDelete?: boolean } | null;
+  /** v4. Missing when the website is older than the Hub. */
+  star?: boolean; cls?: string; notes?: string; links?: { id: string; url: string; name: string; by: string }[] };
 export type ProjData = { me: string; road?: boolean; categories: string[]; projects: Proj[]; people: { uid: string; name: string; platoon: string; photo: string | null }[] };
 export type MsgData = {
   me: string;
@@ -236,7 +240,7 @@ declare global {
         ticketsAction(body: Record<string, unknown>): Promise<{ ok?: boolean; queued?: boolean; msg?: string; error?: string }>;
         send(): Promise<SendData | { error: string }>;
         roadmap(): Promise<RoadData | { error: string }>;
-        roadmapAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean; url?: string; version?: string; saved?: Partial<RoadPoint>; update?: RoadEmbed | null; pinned?: RoadEmbed | null; hash?: string }>;
+        roadmapAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string; warn?: boolean; url?: string; version?: string; saved?: Partial<RoadPoint>; update?: RoadEmbed | null; pinned?: RoadEmbed | null; pub?: RoadEmbed | null; failed?: boolean; sent?: string[]; hash?: string; png?: string; alt?: string; same?: boolean }>;
         projects(): Promise<ProjData | { error: string }>;
         messages(conv?: string): Promise<MsgData | { error: string }>;
         messagesAction(body: Record<string, unknown>): Promise<{ ok?: boolean; id?: string; msg?: string; error?: string }>;

@@ -9,15 +9,15 @@ import { Network } from "./Network";
 type Pc = { state: string; kind?: string; by?: string; reason?: string; untilISO?: string } | null;
 type B = {
   canControl: boolean; hasPassword: boolean; lockedUntilISO: string; online: boolean; lastSeenISO: string; startedAtISO: string;
-  version: { commit: string; subject: string; behind: number }; pc: Pc;
-  control: { action: string; by: string; state: string; steps: { label?: string; state?: string }[] } | null;
+  version: { commit: string; subject: string; behind: number; fetchError?: string; checkedAtISO?: string }; pc: Pc;
+  control: { action: string; by: string; state: string; atISO?: string; steps: { t: string; s: "ok" | "run" | "fail" | "skip"; d?: string }[] } | null;
   cpu: number | null; memoryMb: number | null; pingMs: number | null; logs: string[]; errors: string[];
 };
 type Act = "restart" | "update" | "shutdown" | "pcrestart" | "pcshutdown";
 const REASONS = ["Maintenance / server work", "Bot misbehaving / spamming", "Security concern", "Other"];
 const ACTS: Record<Act, { label: string; word?: string; tone: string; text: string }> = {
   restart: { label: "↻ RESTART CORTANA", tone: "#00D9FF", text: "Cortana restarts (about 20 s offline)." },
-  update: { label: "⤓ UPDATE & RESTART", tone: "#22e07a", text: "Gets the newest code from GitHub, then restarts Cortana." },
+  update: { label: "⤓ UPDATE CORTANA & RESTART", tone: "#22e07a", text: "Gets the newest code from GitHub, then restarts Cortana (about 30 s offline). If getting the code or the packages fails, she is not restarted." },
   shutdown: { label: "■ STOP CORTANA", word: "SHUTDOWN", tone: "#ff4d4d", text: "Cortana stops and stays off until someone starts it on the home server." },
   pcrestart: { label: "⟲ RESTART PC", word: "RESTART", tone: "#f59e0b", text: "The home server PC restarts in 60 seconds. Cortana comes back by itself." },
   pcshutdown: { label: "⏻ SHUT DOWN PC", word: "SHUTDOWN", tone: "#ff4d4d", text: "The home server PC turns OFF in 60 seconds. Someone must switch it on again." },
@@ -59,31 +59,33 @@ export function BotServer() {
   const ready = !!f.password && (!needReason || (!!f.reason && (f.reason !== "Other" || !!f.details.trim()) && f.confirm === A?.word));
   const k = (l: string, v: string, c = "#fff") => <div className="border border-white/10 bg-[#070a0f] px-3 py-2"><small className="block text-[10px] tracking-[1.5px] text-dim">{l}</small><b className="text-[20px]" style={{ color: c }}>{v}</b></div>;
   const lines = tab === "errors" ? d.errors : d.logs;
+  const back = d.control?.state === "restarting" && Date.now() - Date.parse(d.control.atISO ?? "") < 3 * 60_000; // a normal restart: give her 3 minutes before we say she is offline
 
   return (
     <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Bot Server">
       <h1 className="m-0 font-head text-[24px] font-bold tracking-[4px] text-cyan">▣ BOT SERVER</h1>
-      <p className="m-0 mt-0.5 text-[11px] tracking-[1.5px] text-dim">HOME BOT PC · CORTANA_V2 · {d.version.commit ? `v ${d.version.commit.slice(0, 7)}` : ""}{d.version.behind ? ` · ${d.version.behind} UPDATE${d.version.behind > 1 ? "S" : ""} WAITING` : " · UP TO DATE"}</p>
+      <p className="m-0 mt-0.5 text-[11px] tracking-[1.5px] text-dim">HOME BOT PC · CORTANA_V2 · {d.version.commit ? `v ${d.version.commit.slice(0, 7)}` : ""}{` · ${!d.version.checkedAtISO ? "NOT CHECKED YET" : d.version.fetchError ? "COULDN'T CHECK GITHUB" : d.version.behind ? `${d.version.behind} UPDATE${d.version.behind > 1 ? "S" : ""} WAITING` : "NO UPDATE FOUND"}`}{d.version.checkedAtISO ? ` · CHECKED ${up(d.version.checkedAtISO).toUpperCase()} AGO` : ""}</p>
       <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
         {k("CORTANA_V2", d.online ? "ONLINE" : "OFFLINE", d.online ? "#22e07a" : "#ff4d4d")}{k("UPTIME", d.online ? up(d.startedAtISO) : "—")}{k("CPU", d.cpu == null ? "—" : `${Math.round(d.cpu)}%`)}{k("MEMORY", d.memoryMb == null ? "—" : `${d.memoryMb} MB`)}{k("PING", d.pingMs == null ? "—" : `${d.pingMs} ms`)}
       </div>
 
       {left != null && <div role="alert" className="mt-4 border border-bad/50 bg-bad/5 p-4 text-center">
-        <span className="text-[10px] tracking-[2px] text-dim">HOME SERVER {d.pc?.kind === "restart" ? "RESTARTING" : "SHUTTING DOWN"} IN</span>
+        <span className="text-[10px] tracking-[2px] text-dim">HOME SERVER {d.pc?.kind === "pcrestart" ? "RESTARTING" : "SHUTTING DOWN"} IN</span>
         <b className="block font-head text-[44px] text-bad">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b>
         <span className="text-[12px] text-[#c6d0da]">{d.pc?.reason} · by {d.pc?.by}</span>
         <div className="mt-3"><button type="button" disabled={busy} onClick={() => void run({ action: "pccancel" })} className={`${btn} border-cyan text-cyan`}>CANCEL</button></div></div>}
-      {d.control && d.control.state !== "done" && <div className="mt-4 border border-cyan/30 bg-cyan/5 px-4 py-2.5 text-[12px]"><b className="tracking-[1.5px] text-cyan">{d.control.action.toUpperCase()} · {d.control.state.toUpperCase()}</b> <span className="text-dim">by {d.control.by}</span>
-        <div className="mt-1 text-dim">{d.control.steps.map((s, i) => <span key={i} className="mr-3">{s.state === "done" ? "✓" : s.state === "failed" ? "✕" : "…"} {s.label}</span>)}</div></div>}
+      {d.control && (d.control.state !== "done" || Date.now() - Date.parse(d.control.atISO ?? "") < 30 * 60_000) && <div role="status" className="mt-4 border border-cyan/30 bg-cyan/5 px-4 py-2.5 text-[12px]"><b className="tracking-[1.5px] text-cyan">{d.control.action.toUpperCase()} · {d.control.state.toUpperCase()}</b> <span className="text-dim">by {d.control.by}</span>
+        <div className="mt-1 text-dim">{d.control.steps.map((s, i) => <span key={i} className="mr-3">{{ ok: "✓", run: "…", fail: "✕", skip: "–" }[s.s]} {s.t}{s.d ? ` (${s.d})` : ""}</span>)}</div></div>}
 
       {d.canControl ? <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => open("restart")} disabled={!d.online} className={`${btn} border-cyan/50 text-cyan`}>{ACTS.restart.label}</button>
-        {d.version.behind > 0 && <button type="button" onClick={() => open("update")} disabled={!d.online} className={`${btn} border-ok/50 text-ok`}>{ACTS.update.label}</button>}
+        <button type="button" onClick={() => open("update")} disabled={!d.online} className={`${btn} border-ok/50 text-ok ${d.version.behind > 0 ? "bg-ok/15" : ""}`}>{ACTS.update.label}</button>
         <button type="button" onClick={() => open("shutdown")} disabled={!d.online} className={`${btn} border-bad/50 text-bad`}>{ACTS.shutdown.label}</button>
         <span className="flex-1" />
         <button type="button" onClick={() => open("pcrestart")} disabled={!d.online || left != null} className={`${btn} border-amber/60 text-amber`}>{ACTS.pcrestart.label}</button>
         <button type="button" onClick={() => open("pcshutdown")} disabled={!d.online || left != null} className={`${btn} border-bad/60 text-bad`}>{ACTS.pcshutdown.label}</button>
       </div> : <p className="mt-4 text-[11px] text-dim">View only — the Commander or a Developer controls Cortana.</p>}
+      {d.canControl && !d.online && !back && <p className="mt-2 text-[12px] text-amber">▲ Cortana is offline, so these buttons can't reach her. On the home server, run: pm2 start Cortana_V2</p>}
       {d.canControl && !d.hasPassword && <p className="mt-2 text-[11px] text-amber">▲ No Control Password set yet — the server owner sets it on the website (Cortana Control).</p>}
 
       <div className="mt-5 flex items-center gap-1.5" role="tablist">

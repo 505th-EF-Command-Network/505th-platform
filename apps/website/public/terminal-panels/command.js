@@ -9,6 +9,7 @@
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "/terminal-shim/firestore.js";
 import { addCss, cortanaStatus, audit, closeModal, db, esc, getMe, getUsers, hexAvatar, isMember, memberName, mountPanel, notify, notifyMember, onReady, openModal, rankOrder, ukDate } from "./_common.js";
 import { ask, tell } from "./_common.js";
+import { mountControl } from "./cortana-control.js";
 
 const OPS = [["Active", "ACTIVE", "Full operations", "#22e07a"], ["Stand Down", "STAND DOWN", "Reduced operations", "#7d8a99"], ["On Op", "ON OP", "Active deployment", "#f59e0b"], ["Training Cycle", "TRAINING", "Training cycle", "#00D9FF"], ["Maintenance", "MAINTENANCE", "Admin period", "#a78bfa"]];
 const RL = { recruiter: "RECRUITER", nco: "NCO", staff_nco: "STAFF NCO", officer: "OFFICER", developer: "DEVELOPER", commander: "COMMANDER", marine: "MARINE", enlistee: "ENLISTEE", retired_veteran: "RETIRED / VETERAN" };
@@ -323,12 +324,14 @@ async function renderBot() {
       const c = cort;
       const up = c.startedAtISO ? Math.floor((Date.now() - Date.parse(c.startedAtISO)) / 60000) : null;
       const g = (v, col) => `<b style="color:${c.online ? col : "#4b5765"}">${c.online && v != null ? v : "—"}</b>`;
-      return `${c.online ? "" : `<div class="note">${c.lastHeartbeatISO ? `✕ Cortana is OFFLINE — last seen ${esc(new Date(c.lastHeartbeatISO).toLocaleString("en-GB"))}${c.stopReason ? ` (${esc(c.stopReason)})` : ""}.` : "◷ Cortana v2 hasn't started yet. Start it on the server (see apps/cortana/README.md)."} Restart / shut down buttons and the live log come in a later Cortana update.</div>`}
+      return `${c.online ? "" : `<div class="note">${c.lastHeartbeatISO ? `✕ Cortana is OFFLINE — last seen ${esc(new Date(c.lastHeartbeatISO).toLocaleString("en-GB"))}${c.stopReason ? ` (${esc(c.stopReason)})` : ""}.` : "◷ Cortana v2 hasn't started yet. Start it on the server (see apps/cortana/README.md)."}</div>`}
       <div class="kp"><div><b style="color:${c.online ? "#22e07a" : c.lastHeartbeatISO ? "#ff4d4d" : "#4b5765"}">${c.online ? "ONLINE" : "OFFLINE"}</b><span>STATUS</span></div><div>${g(up != null ? `${Math.floor(up / 1440)}d ${Math.floor((up % 1440) / 60)}h ${up % 60}m` : null, "#fff")}<span>UPTIME</span></div><div>${g(c.cpuPercent != null ? c.cpuPercent + "%" : null, "#22e07a")}<span>CPU</span></div><div>${g(c.memoryMb != null ? c.memoryMb + " MB" : null, "#fff")}<span>MEMORY</span></div></div>
       ${c.botTag ? `<p class="hint">${esc(c.botTag)} · ${esc(c.guildName || "")}${c.memberCount ? ` · ${c.memberCount} members` : ""} · v${esc(c.version || "")}${c.supervised ? " · running under PM2" : " · not under PM2"}</p>` : ""}`;
     })()}
+    <div id="ctlBot" style="margin:14px 0"></div>
     <div class="cd"><span class="lbl" style="margin-top:0">QUEUED FOR CORTANA (${jobs.filter((j) => j.status === "pending").length} WAITING)</span>
       <table class="t"><tbody>${jobs.slice(0, 40).map((j) => `<tr><td>${esc(j.type)}</td><td class="dim">${esc(JSON.stringify(j.payload || {}).slice(0, 80))}</td><td><span class="pill" style="--c:${j.status === "pending" ? "#f59e0b" : j.status === "failed" ? "#ff4d4d" : "#22e07a"}">${esc(String(j.status).toUpperCase())}</span></td><td class="dim">${ukDate(j.createdAtISO, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td></tr>`).join("") || '<tr><td class="empty">NOTHING QUEUED</td></tr>'}</tbody></table></div>`;
+  mountControl(root.querySelector("#ctlBot"));
 }
 
 /* ────────────────────────────────── SETTINGS ────────────────────────────── */
@@ -553,7 +556,8 @@ onReady(() => {
   });
 
   mount("panel-overall", "cmdOverallV2", "OVERALL STATUS", "THE WHOLE 505TH COMMAND NETWORK AT A GLANCE", '<div class="body"><div class="empty">LOADING...</div></div>', renderOverall);
-  mount("panel-bot", "cmdBotV2", "BOT SERVER", "CORTANA PROCESS — STATUS, LOG, RELOAD AND RESTART", '<div class="body"><div class="empty">LOADING...</div></div>', renderBot);
+  mount("panel-bot", "cmdBotV2", "BOT SERVER", "CORTANA PROCESS — STATUS, UPDATE AND RESTART", '<div class="body"><div class="empty">LOADING...</div></div>', renderBot);
+  window.addEventListener("cortana:online", () => { if (!document.getElementById("panel-bot")?.classList.contains("hidden")) renderBot(); });
 
   const se = mount("panel-cmd-settings", "cmdSettingsV2", "SETTINGS", "COMMANDER / DEVELOPER ONLY — WEBHOOK LINKS ARE NEVER SHOWN IN FULL",
     `<div class="tabs2">${[["discord", "DISCORD"], ["hooks", "WEBHOOKS"], ["cortana", "CORTANA"], ["site", "WEBSITE"], ["roles", "DISCORD ROLE MAP"]].map(([k, l]) => `<button data-stab="${k}">${l}</button>`).join("")}</div><div class="cd tb"><div class="empty">LOADING...</div></div>`,

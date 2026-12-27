@@ -1,3 +1,15 @@
+505th Command Network v0.6.0
+- New look for the Project Tracker, with its own menu: all, mine, shared, assigned to me and starred
+- 16 project types with icons. Projects with the old type "Mod" stay as they are until you pick a new type
+- Sub-tasks: press "+ Sub-task" under a task. Change, move or delete a task with the "..." button
+- New status "Cancelled", stars, notes and links for each project, and a class name for mods
+- Roadmap switch: add a project to the Roadmap or take it off. It starts on Staff only
+- List, Details and Board view
+- New Roadmap page with a 505th picture: one for everyone, one for Patreon, for each year. You can download it
+- Send update: Cortana can post the Patreon picture in #patreon-net and, if you tick it, the public picture in #announcements
+- The Roadmap follows the Project Tracker: status, due date and percent. New list "Everyone"
+- Bot Server: "Update Cortana & Restart" is always there, also right after a push, and you see each step
+
 505th Command Network v0.5.2
 - Fixed: the Hub window could stay blank after a graphics driver problem. It now loads again by itself
 - If the window keeps crashing, the Hub asks you to restart or quit

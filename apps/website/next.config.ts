@@ -31,7 +31,8 @@ const nextConfig: NextConfig = {
   // Shared workspace packages are TypeScript source.
   transpilePackages: ["@505th/db"],
   // The original Command Terminal page is read from disk by app/terminal/route.ts.
-  outputFileTracingIncludes: { "/terminal": ["./legacy/terminal.html"] },
+  // The fonts and the logo of the Roadmap picture are read by lib/roadmap/picture.ts.
+  outputFileTracingIncludes: { "/terminal": ["./legacy/terminal.html"], "/api/hub/roadmap": ["./lib/roadmap/assets/*"], "/api/terminal/roadmap": ["./lib/roadmap/assets/*"] },
   async redirects() {
     return [
       { source: "/index.html", destination: "/", permanent: true },

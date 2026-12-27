@@ -13,12 +13,12 @@ const fail = (e: unknown) => { if (e instanceof RoadError) return hubJson({ erro
 export async function GET(req: Request) {
   const w = await who(req);
   if (!w) return hubJson({ error: "unauthenticated" }, 401);
-  try { return hubJson(await listRoadmap(w)); } catch (e) { return fail(e); }
+  try { return hubJson(await listRoadmap(w, new URL(req.url).searchParams.has("v2"))); } catch (e) { return fail(e); }
 }
 export async function POST(req: Request) {
   const w = await who(req);
   if (!w) return hubJson({ error: "unauthenticated" }, 401);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b || typeof b !== "object") return hubJson({ error: "Bad request." }, 400);
-  try { return hubJson(await roadmapAction(w, b)); } catch (e) { return fail(e); }
+  try { return hubJson(await roadmapAction(w, b, new URL(req.url).searchParams.has("v2"))); } catch (e) { return fail(e); }
 }

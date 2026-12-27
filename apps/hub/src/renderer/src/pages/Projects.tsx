@@ -1,50 +1,83 @@
+import "./projects.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjData, Proj, ProjTask } from "../../../preload/api";
+import logo from "../../../../assets/logo.png";
 import { askBox } from "../components/Confirm";
 import { openPoint, useOpenItem } from "../openItem";
 
 /**
- * WORKSPACE → PROJECT TRACKER v3 (approved mock 2026-12-22). Same data + rules as the website (lib/projects/core.ts).
- * NEEDS YOU (invites, my late and due tasks) · List + details, or a Board by status.
- * Details: tasks (+ sub-tasks, assignee, due), team, "On the roadmap", images, discussion (@ tags), details, activity.
- * Private (owner only) or Invite only. Owner / Editor / Viewer. Alerts in the Hub + Terminal — no Discord DMs.
+ * WORKSPACE → PROJECT TRACKER v4 (approved mock 2026-12-27). Same data + rules as the website (lib/projects/core.ts).
+ * Own menu on the left (scopes + project types), "Main menu" brings back the normal one. NEEDS YOU · status filters · List / Details / Board.
+ * Details: tasks + sub-tasks, pictures, discussion (@ tags), links, activity. Right side: information, roadmap, notes, people.
+ * Private (owner only) or Invite only. Owner / Editor / Viewer. Alerts in the Hub + Terminal, no Discord DMs.
  */
 const PRI = { high: ["▲ HIGH", "#ff4d4d"], med: ["■ MED", "#f59e0b"], low: ["▼ LOW", "#7d8a99"] } as const;
-const STAT = { active: ["ACTIVE", "#22e07a"], planning: ["PLANNING", "#00d9ff"], hold: ["ON HOLD", "#f59e0b"], done: ["DONE", "#9fb0c0"] } as const;
-const GROUPS = Object.keys(STAT) as Proj["status"][];
-const ROLE = { owner: ["OWNER", "#c9a227"], editor: ["EDITOR", "#00d9ff"], viewer: ["VIEWER", "#7d8a99"], pending: ["PENDING", "#f59e0b"] } as const;
-const ROAD: Record<string, string> = { staff: "Staff only", surprise: "Surprise. Hidden until the reveal", sup: "Supporters" };
+/** label · line colour · text colour · bar colour */
+const STAT = { active: ["Active", "#5fe02a", "#b6f59a", "#5fe02a"], planning: ["Planning", "#2aa8e0", "#a6e0ff", "#2aa8e0"], hold: ["On hold", "#f5b82e", "#ffd873", "#f5b82e"], done: ["Done", "#a879f5", "#d9c2ff", "#a879f5"], cancel: ["Cancelled", "#f0555a", "#ffa3a5", "#8b98a3"] } as const;
+type Stat = keyof typeof STAT;
+const GROUPS = Object.keys(STAT) as Stat[];
+const ROLE = { owner: ["OWNER", "#ffd873"], editor: ["EDITOR", "#8fe6f7"], viewer: ["VIEWER", "#a9c2cf"], pending: ["PENDING", "#ffd873"] } as const;
+const ROAD: Record<string, string> = { staff: "Staff only", surprise: "Surprise, hidden until the reveal", sup: "Patreon only", all: "Everyone" };
+const STAGE: Record<string, string> = { done: "Finished", now: "Working on now", next: "Next", later: "Future" };
+const TO_STAGE: Record<Stat, string> = { active: "now", planning: "next", hold: "later", done: "done", cancel: "later" };
+const SCOPES = { all: "All projects", mine: "My projects", shared: "Shared with me", task: "Assigned to me", star: "Starred" } as const;
+type Scope = keyof typeof SCOPES;
+/** Types with an Arma class name. */
+const MODS = ["Aux Mod", "Weapons", "Custom Armors", "Assets", "Zeus", "Mech Systems", "Mod"];
+/** Icon per project type (24 x 24). "*" = filled. */
+const ICON: Record<string, string> = {
+  "Aux Mod": "M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM12 5V2M12 22v-3M5 12H2M22 12h-3M7 7L5 5M19 19l-2-2M17 7l2-2M5 19l2-2",
+  Weapons: "*M1 9h14V8h2v1h6v2h-6l-1 1.5h-3L11.5 17H9l1-4.5H7L2.5 16H1z", "Custom Armors": "M8 3l1.5 4h5L16 3l3 2v6l-1.5 2v8h-11v-8L5 11V5zM8.5 13h7M8.5 17h7",
+  Assets: "M12 2.5l4.5 2.5v5L12 12.5 7.5 10V5zM6.5 12l4.5 2.5v5L6.5 22 2 19.5v-5zM17.5 12l4.5 2.5v5L17.5 22 13 19.5v-5z", Zeus: "*M13.5 2L5 13.5h6L9.5 22 19 10h-6.5z",
+  Website: "M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zM2.5 12h19M12 2.5c3 2.700 4.300 6 4.300 9.5S15 18.800 12 21.5C9 18.800 7.700 15.5 7.700 12S9 5.200 12 2.5z",
+  Hub: "M12 3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM5 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM19 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM12 8v5l-5 3.5M12 13l5 3.5",
+  "Bot (Cortana)": "M5 8h14v11H5zM12 8V4M9 12.5v2M15 12.5v2M2.5 12v4M21.5 12v4", "Mech Systems": "M8 3h8v6H8zM8 5H4.5v5L2.5 14M16 5h3.5v5l2 4M9.5 9L7 15v6H4M14.5 9L17 15v6h3",
+  "Logos & Brand": "M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4", Documentation: "M12 6C9.5 4.300 6 4 3 4.5v14c3-.5 6.5-.2 9 1.5 2.5-1.700 6-2 9-1.5v-14c-3-.5-6.5-.2-9 1.5zM12 6v14",
+  Operations: "M5 21V4M5 4h13l-3 4 3 4H5", Training: "M2 9l10-5 10 5-10 5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5", Recruitment: "M10 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM3 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M19 8v6M16 11h6", Admin: "M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z",
+  Mod: "M12 2.5l8 4.5v10l-8 4.5-8-4.5V7zM4 7l8 4.5L20 7M12 11.5v10", Other: "*M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
+};
+const UI = { tasks: "M4 4h16v16H4zM8 12l3 3 5-6", pics: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5", talk: "M4 4h16v12H10l-5 4v-4H4z", links: "M10 14l4-4M9 8l3-3a4 4 0 0 1 6 6l-3 3M15 16l-3 3a4 4 0 0 1-6-6l3-3", log: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l4 2",
+  info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1", notes: "M5 3h14v18H5zM8.5 8h7M8.5 12h7M8.5 16h5", map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", team: "M9 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4.5a4 4 0 0 1 0 7M18 14.5a5 5 0 0 1 4 4.5v2" };
+function Ic({ d, s = 20 }: { d: string; s?: number }) { const f = d[0] === "*"; return <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true" fill={f ? "currentColor" : "none"} stroke="currentColor" strokeWidth={s > 26 ? 1.7 : 2} strokeLinejoin="round"><path d={f ? d.slice(1) : d} /></svg>; }
+const icon = (cat: string) => ICON[cat] ?? ICON.Other!;
 const COLS = ["#00d9ff", "#22e07a", "#f59e0b", "#8b93f8", "#f472b6", "#2dd4bf", "#fb923c"];
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
-const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.slice(0, 4) === today().slice(0, 4) ? {} : { year: "numeric" }) }) : "");
 const daysTo = (d: string) => Math.round((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const ini = (n: string) => (n.replace(/^[A-Za-z0-9]+\.\s*/, "").replace(/["“”]/g, "").match(/\b\w/g) ?? ["?"]).slice(0, 2).join("").toUpperCase();
 const pct = (p: Proj) => { const t = p.tasks.filter((x) => !x.parent); return t.length ? Math.round((t.filter((x) => x.done).length / t.length) * 100) : p.status === "done" ? 100 : 0; };
-const nextOf = (p: Proj) => (p.tasks.find((x) => !x.parent && !x.done) ?? p.tasks.find((x) => !x.done))?.title ?? (p.tasks.length ? "All tasks done" : "No tasks yet");
-const lateOf = (p: Proj) => (p.status === "done" ? 0 : p.tasks.filter((k) => !k.done && k.due && k.due < today()).length);
-const dueOf = (p: Proj) => (p.status === "done" ? "Finished" : p.status === "hold" ? "Paused" : p.deadline ? `Due ${day(p.deadline)}` : "No date");
+const closed = (p: Proj) => p.status === "done" || p.status === "cancel";
+const lateOf = (p: Proj) => (closed(p) ? 0 : p.tasks.filter((k) => !k.done && k.due && k.due < today()).length);
 const dueText = (n: number) => (n < 0 ? `Overdue ${-n} day${n === -1 ? "" : "s"}` : n === 0 ? "Due today" : n === 1 ? "Due tomorrow" : `Due in ${n} days`);
-type Draft = { title: string; assigneeUid: string; due: string; parent: string; cm: string; tags: string[] };
-const EMPTY: Draft = { title: "", assigneeUid: "", due: "", parent: "", cm: "", tags: [] };
-const fld = "min-h-[42px] border border-cyan/30 bg-[#070a0f] px-3 text-[13.5px] text-white [color-scheme:dark]";
-const viewSaved = () => { try { return localStorage.getItem("pj:view") === "board" ? "board" : "list"; } catch { return "list"; } };
+type Draft = { title: string; sub: string; cm: string; tags: string[]; url: string; urlName: string; notes: string | null; was: string };
+const EMPTY: Draft = { title: "", sub: "", cm: "", tags: [], url: "", urlName: "", notes: null, was: "" };
+type Run = (b: Record<string, unknown>, quiet?: boolean, late?: boolean) => Promise<{ error?: string }>;
+const saved = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage off */ } };
+type View = "list" | "details" | "board";
+const kv = (s: Stat) => ({ "--k": STAT[s][1], "--i": STAT[s][2] }) as React.CSSProperties;
+const Bar = ({ p }: { p: Proj }) => <span className="pt-pr" aria-hidden="true"><i style={{ width: `${pct(p)}%`, background: STAT[p.status][3] }} /></span>;
+const St = ({ s }: { s: Stat }) => <span className="pt-st" style={kv(s)}>{STAT[s][0]}</span>;
+const Due = ({ p }: { p: Proj }) => { const n = lateOf(p); return n ? <span className="late">⚠ {n} overdue</span> : <span className={p.deadline && p.deadline < today() && !closed(p) && p.status !== "hold" ? "late" : "mut"}>{p.deadline ? day(p.deadline) : "No date"}</span>; };
 
-export function Projects(o: { onPage: (id: string) => void }) {
+export function Projects(o: { onPage: (id: string) => void; own: boolean; onOwn: (own: boolean) => void }) {
   const [d, setD] = useState<ProjData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [view, setViewRaw] = useState<"list" | "board">(viewSaved);
-  const [filter, setFilter] = useState("all");
+  const [view, setViewRaw] = useState<View>(() => { const v = saved("pj:view4"); return v === "list" || v === "board" ? v : "details"; });
+  const [scope, setScope] = useState<Scope>("all");
+  const [type, setType] = useState("");
+  const [stat, setStat] = useState<Stat | "all">("all");
   const [q, setQ] = useState("");
   const [form, setForm] = useState<Partial<Proj> | null>(null);
   const [invite, setInvite] = useState<string | null>(null); // the project the invite window is for
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<[string, boolean] | null>(null);
-  const drafts = useRef(new Map<string, Draft>()); // unfinished task / comment text per project
+  const drafts = useRef(new Map<string, Draft>()); // unfinished text per project
   const detail = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
-  const setView = (v: "list" | "board") => { setViewRaw(v); try { localStorage.setItem("pj:view", v); } catch { /* storage off */ } };
+  const setView = (v: View) => { setViewRaw(v); keep("pj:view4", v); };
   const runNo = useRef(0);
   const load = useCallback(async () => {
     const n = ++runNo.current;
@@ -58,68 +91,83 @@ export function Projects(o: { onPage: (id: string) => void }) {
     return () => { off(); clearTimeout(t); };
   }, [load]);
   useEffect(() => { if (!toast || !toast[1]) return; /* problems stay until you close them */ const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t); }, [toast]);
-  const matches = (x: Proj) => (filter === "all" || (filter === "mine" ? x.myRole === "owner" : x.myRole !== "owner")) && `${x.title} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase());
-  const go = (id: string) => { const x = d?.projects.find((p) => p.id === id); if (!x || !matches(x)) { setQ(""); setFilter("all"); } setOpen(id); setView("list"); setTimeout(() => detail.current?.scrollIntoView({ block: "nearest" }), 60); };
+  const inScope = (x: Proj, s: Scope) => s === "all" || (s === "mine" ? x.myRole === "owner" : s === "shared" ? x.myRole !== "owner" : s === "star" ? !!x.star : !closed(x) && x.tasks.some((k) => !k.done && k.assigneeUid === d?.me));
+  const matches = (x: Proj) => inScope(x, scope) && (!type || x.category === type) && `${x.title} ${x.description} ${x.cls ?? ""} ${x.tasks.map((k) => k.title).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase());
+  const clear = () => { setQ(""); setScope("all"); setType(""); setStat("all"); };
+  const go = (id: string) => { const x = d?.projects.find((p) => p.id === id); if (!x || !matches(x) || (stat !== "all" && x.status !== stat)) clear(); setOpen(id); setView("details"); setTimeout(() => detail.current?.firstElementChild?.scrollIntoView({ block: "nearest" }), 60); };
   // Alert clicked → that project. An unanswered invite is shown in NEEDS YOU; accepting then opens it.
   useOpenItem("project", (id) => { go(id); void load(); });
-  const run = async (body: Record<string, unknown>, quiet = false) => {
-    setBusy(true);
-    const r = await window.cn.hub.projectsAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string; id?: string; warn?: boolean });
+  const done = async (r: { error?: string; msg?: string; id?: string; warn?: boolean }, quiet: boolean) => {
     setBusy(false);
     if (r.error) setToast([r.error, false]); else if (r.warn) setToast([String(r.msg), false]); else if (quiet) setToast(null); else setToast([String(r.msg ?? "Saved"), true]);
     await load();
     return r;
   };
+  /** late = a box that saves by itself when you leave it: the buttons stay on, or the click that made you leave it is lost. */
+  const run = async (body: Record<string, unknown>, quiet = false, late = false) => { if (!late) setBusy(true); return done(await window.cn.hub.projectsAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string; id?: string; warn?: boolean }), quiet); };
+  const runRoad = async (body: Record<string, unknown>) => { setBusy(true); return done(await window.cn.hub.roadmapAction(body).catch(() => ({ error: "No answer from the app" }) as { error?: string; msg?: string }), false); };
   const name = useCallback((uid: string) => d?.people.find((x) => x.uid === uid)?.name ?? "Unknown", [d]);
   const col = (uid: string) => COLS[[...uid].reduce((s, c) => s + c.charCodeAt(0), 0) % COLS.length]!;
 
-  if (error && !d) return <main className="grid flex-1 place-items-center text-[14px] text-bad">⚠ {error}</main>;
+  if (error && !d) return <main className="grid flex-1 place-items-center text-[14px] text-bad"><div className="text-center"><p>⚠ {error}</p><button type="button" onClick={() => void load()} className="mt-3 min-h-[40px] border border-cyan px-4 text-cyan">Try again</button></div></main>;
   if (!d) return <main className="grid flex-1 place-items-center text-[14px] text-dim">Loading…</main>;
   const live = d.projects.filter((p) => p.myRole !== "pending");
-  const list = live.filter(matches);
-  const groups = GROUPS.map((k) => ({ k, items: list.filter((p) => p.status === k) }));
+  const base = live.filter(matches), list = stat === "all" ? base : base.filter((p) => p.status === stat);
+  const types = [...new Set([...d.categories, ...live.map((p) => p.category)])]; // + "Mod" from before v4, while a project still has it
   // The project you opened. When a search or filter hides it: the first match, and it comes back when you clear the search.
-  const cur = list.find((p) => p.id === open) ?? list.find((p) => p.id === shown.current) ?? groups.find((g) => g.items.length)?.items[0] ?? null;
+  const cur = list.find((p) => p.id === open) ?? list.find((p) => p.id === shown.current) ?? GROUPS.map((k) => list.find((p) => p.status === k)).find(Boolean) ?? null;
   shown.current = cur?.id ?? null;
   const inv = live.find((p) => p.id === invite && p.myRole === "owner");
   if (cur && open === null) setOpen(cur.id); // a refresh never swaps the project you are looking at
-  const Av = ({ uid, s = 24 }: { uid: string; s?: number }) => <i title={name(uid)} className="grid shrink-0 place-items-center rounded-full font-bold not-italic text-black" style={{ width: s, height: s, fontSize: s * 0.36, background: col(uid) }}>{ini(name(uid))}</i>;
-  const btn = "min-h-[40px] border border-white/20 px-4 text-[13px] text-white hover:border-cyan disabled:opacity-40";
-  const goB = "min-h-[40px] border border-cyan bg-cyan/10 px-4 text-[13px] text-cyan hover:bg-cyan/20 disabled:opacity-40";
-  const bar = (p: Proj) => <span aria-hidden="true" className="block h-[8px] w-full bg-[#27343e]"><i className="block h-full" style={{ width: `${pct(p)}%`, background: STAT[p.status][1] }} /></span>;
-  const late = (p: Proj) => { const n = lateOf(p); return n ? <span className="whitespace-nowrap text-bad">⚠ {n} overdue</span> : <span className={`whitespace-nowrap ${p.deadline && p.deadline < today() && p.status !== "done" && p.status !== "hold" ? "text-bad" : ""}`}>{dueOf(p)}</span>; };
+  const Av = ({ uid, s = 24 }: { uid: string; s?: number }) => <i title={name(uid)} className="pt-av grid shrink-0 place-items-center rounded-full font-bold not-italic text-black" style={{ width: s, height: s, fontSize: s * 0.4, background: col(uid) }}>{ini(name(uid))}</i>;
+  const btn = "min-h-[40px] border border-white/20 px-4 text-[13px] text-white hover:border-cyan disabled:opacity-40", goB = "min-h-[40px] border border-cyan bg-cyan/10 px-4 text-[13px] text-cyan hover:bg-cyan/20 disabled:opacity-40"; // pop-up windows
+  const pickScope = (s: Scope) => { setScope(s); setType(""); }, pickType = (t: string) => { setType(t === type ? "" : t); setScope("all"); setStat("all"); };
+  const lock = (p: Proj) => (p.privacy === "private" ? "🔒 " : "");
+  const star = (p: Proj) => <button type="button" aria-pressed={!!p.star} aria-label={`${p.star ? "Remove star from" : "Star"} ${p.title}`} disabled={busy} onClick={() => void run({ action: "star", id: p.id, on: !p.star }, true)} className={`pt-star ${p.star ? "on" : ""}`}>{p.star ? "★" : "☆"}</button>;
 
   return (
-    <main className="min-w-0 flex-1 overflow-auto px-6 py-5" aria-label="Project Tracker">
-      <div className="mb-4 flex flex-wrap items-center gap-2.5"><h1 className="m-0 font-head text-[24px] font-bold tracking-[4px] text-cyan">PROJECT TRACKER</h1><span className="flex-1" />
-        {([["list", "List + details"], ["board", "Board"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`min-h-[42px] border px-4 text-[13.5px] ${view === k ? "border-cyan bg-cyan/15 text-white" : "border-white/20 text-dim hover:text-white"}`}>{l}</button>)}
-        <button type="button" onClick={() => setForm({ privacy: "invite", priority: "med", status: "planning", category: "Operations" })} className="min-h-[42px] border border-gold bg-gold/20 px-4 text-[13.5px] text-[#f0d070]">＋ New project</button></div>
-      {error && <p role="alert" className="mb-3 mt-0 border-l-[3px] border-bad bg-bad/10 px-3 py-2 text-[13px] text-white">⚠ {error}</p>}
-      <NeedsYou d={d} hot={open} name={name} reload={load} onMsg={(m, ok) => setToast([m, ok])} onOpen={go} />
-      <div className="mb-4 flex flex-wrap items-end gap-2.5"><label className="flex min-w-[220px] flex-1 flex-col gap-1 text-[13px] text-[#aebdcc]">Find a project<input value={q} onChange={(e) => setQ(e.target.value)} className={fld} /></label>
-        {([["all", "All"], ["mine", "Mine"], ["invited", "Shared with me"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`min-h-[42px] border px-3.5 text-[13px] ${filter === k ? "border-cyan text-cyan" : "border-white/15 text-dim hover:text-white"}`}>{l}</button>)}</div>
-      {!list.length && <p className="m-0 border border-white/10 bg-panel px-4 py-8 text-center text-[14px] text-dim">{live.length ? "No project matches. Clear the search or pick All." : "No projects yet. Press ＋ New project."}</p>}
-      {view === "board" ? <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] items-start gap-3.5">{list.length > 0 && groups.map(({ k, items }) => <section key={k} aria-label={STAT[k][0]} className="flex flex-col gap-2.5 border border-cyan/20 bg-panel p-3">
-          <h2 className="m-0 font-head text-[16px] font-bold tracking-[2px]" style={{ color: STAT[k][1] }}>{STAT[k][0]} · {items.length}</h2>
-          {items.map((p) => <button key={p.id} type="button" onClick={() => go(p.id)} className="flex flex-col gap-2 border border-white/[.12] bg-[#0e151c] text-left hover:border-cyan">
-            {p.cover && <span aria-hidden="true" className="block h-[70px] w-full" style={{ background: `url("${p.cover}") center/cover` }} />}
-            <span className="flex w-full flex-col gap-2 p-3"><b className="break-words font-head text-[17px] leading-tight text-white">{p.privacy === "private" ? "🔒 " : ""}{p.title}</b><span className="break-words text-[13px] text-[#aebdcc]">{nextOf(p)}</span>{bar(p)}
-              <span className="flex w-full justify-between text-[13px]"><span>{pct(p)}%</span><span className="text-[#aebdcc]">{late(p)}</span></span></span></button>)}
-          {!items.length && <p className="m-0 py-3 text-center text-[13px] text-dim">None</p>}</section>)}</div>
-        : <div className="flex flex-wrap items-start gap-4">
-          {list.length > 0 && <nav aria-label="Projects" className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5">{groups.filter((g) => g.items.length).map(({ k, items }) => <div key={k} className="flex flex-col gap-1.5">
-            <span className="text-[13px] tracking-[2px]" style={{ color: STAT[k][1] }}>{STAT[k][0]} · {items.length}</span>
-            {items.map((p) => { const on = p.id === cur?.id; return <button key={p.id} type="button" aria-current={on || undefined} onClick={() => go(p.id)} className={`flex w-full flex-col gap-2 border px-3 py-2.5 text-left hover:border-cyan ${on ? "border-cyan bg-cyan/10 shadow-[inset_4px_0_0_#00d9ff]" : "border-white/[.12] bg-panel"}`}>
-              <span className="flex w-full justify-between gap-2.5"><b className="min-w-0 break-words font-head text-[17px] leading-tight text-white">{p.privacy === "private" ? "🔒 " : ""}{p.title}</b><span className="text-[13px]">{pct(p)}%</span></span>{bar(p)}
-              <span className="flex w-full justify-between gap-2.5 text-[13px] text-[#aebdcc]"><span className="min-w-0 truncate">{nextOf(p)}</span>{late(p)}</span></button>; })}</div>)}</nav>}
-          {cur && <div ref={detail} className="min-w-0 flex-[2_1_460px]"><Detail key={cur.id} p={cur} d={d} busy={busy} run={run} name={name} Av={Av} btn={btn} go={goB} drafts={drafts.current} onPage={o.onPage} onGone={() => setOpen(null)} onEdit={() => setForm(cur)} onInvite={() => { setInvite(cur.id); }} setToast={setToast} /></div>}
+    <div className={`pt ${o.own ? "" : "nomenu"}`}>
+      <nav className="pt-nav" aria-label="Project Tracker menu"><img src={logo} alt="505th Expeditionary Force" />
+        <button type="button" onClick={() => o.onOwn(false)}>← Main menu</button>
+        {d.road && <button type="button" className="t" onClick={() => o.onPage("panel-roadmap")}>ROADMAP</button>}
+        <span className="t" aria-current="page">PROJECT TRACKER</span>
+        {(Object.keys(SCOPES) as Scope[]).map((s) => <button key={s} type="button" aria-pressed={scope === s && !type} onClick={() => pickScope(s)} className={`s ${scope === s && !type ? "on" : ""}`}>{SCOPES[s]}<span className="n">{live.filter((p) => inScope(p, s)).length}</span></button>)}
+        <h2>TYPES</h2>
+        {types.map((t) => { const n = live.filter((p) => p.category === t).length; return <button key={t} type="button" aria-pressed={type === t} onClick={() => pickType(t)} className={type === t ? "on" : ""}><Ic d={icon(t)} />{t}{n > 0 && <span className="n mut">{n}</span>}</button>; })}
+      </nav>
+      <main className="pt-main" aria-label="Project Tracker">
+        <header className="pt-head"><div>
+          <h1>PROJECT <span>TRACKER</span></h1><svg viewBox="0 0 48 24" width="48" height="24" aria-hidden="true"><path d="M0 24L14 0h10L10 24zM20 24L34 0h10L30 24z" fill="currentColor" /></svg>
+          {d.road && <button type="button" className="pt-road" onClick={() => o.onPage("panel-roadmap")}><span>DEVELOPMENT ROADMAP →</span></button>}<span className="sp" />
+          <button type="button" className="pt-b pt-mm" onClick={() => o.onOwn(false)}>← Main menu</button>{!o.own && <button type="button" className="pt-b pt-pm" onClick={() => o.onOwn(true)}>☰ Project menu</button>}
+          <button type="button" onClick={() => setForm({ privacy: "invite", priority: "med", status: "planning", category: type && d.categories.includes(type) ? type : "Other" })} className="pt-b gold">＋ New project</button></div></header>
+        {error && <p role="alert" className="late">⚠ {error}</p>}
+        <NeedsYou d={d} hot={open} name={name} reload={load} onMsg={(m, ok) => setToast([m, ok])} onOpen={go} />
+        <div className="pt-bar">
+          <button type="button" aria-pressed={stat === "all"} onClick={() => setStat("all")} className={`pt-chip ${stat === "all" ? "on" : ""}`} style={{ "--k": "var(--c)", "--i": "#c9f6ff" } as React.CSSProperties}>All&nbsp; {base.length}</button>
+          {GROUPS.map((k) => <button key={k} type="button" aria-pressed={stat === k} onClick={() => setStat(k)} className={`pt-chip ${stat === k ? "on" : ""}`} style={kv(k)}>{STAT[k][0]}&nbsp; {base.filter((p) => p.status === k).length}</button>)}
+          <select className="pt-sel" aria-label="Which projects" value={scope} onChange={(e) => pickScope(e.target.value as Scope)}>{(Object.keys(SCOPES) as Scope[]).map((s) => <option key={s} value={s}>{SCOPES[s]}</option>)}</select>
+          <select className="pt-sel" aria-label="Project type" value={type} onChange={(e) => { setType(e.target.value); setScope("all"); }}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a project or task" aria-label="Find a project or task" />
+          <div className="pt-views" role="group" aria-label="View">{(["list", "details", "board"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={view === v ? "on" : ""}>{v[0]!.toUpperCase() + v.slice(1)}</button>)}</div></div>
+        {!list.length && <div className="pt-g pt-no">{live.length ? <>No project here. <button type="button" className="pt-lk" onClick={clear}>Show all projects</button></> : "No projects yet. Press ＋ New project."}</div>}
+        {list.length > 0 && view === "list" && <div className="pt-g pt-tw"><table className="pt-tb"><thead><tr><th scope="col">Project</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col" style={{ width: "22%" }}>Progress</th><th scope="col">Due</th></tr></thead><tbody>
+          {GROUPS.flatMap((k) => list.filter((p) => p.status === k)).map((p) => <tr key={p.id}><th scope="row"><button type="button" className="pt-lk pt-ov" onClick={() => go(p.id)}>{lock(p)}{p.title}</button></th><td>{p.category}</td><td><St s={p.status} /></td><td><span className="r"><Bar p={p} />{pct(p)}%</span></td><td><Due p={p} /></td></tr>)}</tbody></table></div>}
+        {list.length > 0 && view === "board" && <div className="pt-bd">{GROUPS.filter((k) => stat === "all" || stat === k).map((k) => { const l = list.filter((p) => p.status === k); return <section key={k} aria-label={STAT[k][0]} style={kv(k)}><h2>{STAT[k][0]}&nbsp; {l.length}</h2>
+          {l.map((p) => <button key={p.id} type="button" className="pt-cd" onClick={() => go(p.id)}>{p.cover && <img src={p.cover} alt="" loading="lazy" />}<span><b>{lock(p)}{p.title}</b><Bar p={p} /><span className="r"><span>{pct(p)}%</span><Due p={p} /></span></span></button>)}
+          {!l.length && <p className="mut">None</p>}</section>; })}</div>}
+        {cur && view === "details" && <div className="pt-cols">
+          <nav aria-label="Projects" className="pt-g pt-ls">{GROUPS.flatMap((k) => list.filter((p) => p.status === k)).map((p) => { const on = p.id === cur.id; return <div key={p.id} className="pt-li"><button type="button" aria-current={on || undefined} onClick={() => go(p.id)} className={`o ${on ? "on" : ""}`}><Ic d={icon(p.category)} s={30} />
+            <span className="in"><span className="nm pt-ov">{lock(p)}{p.title}</span><span className="r"><Bar p={p} /><span className="pc">{pct(p)}%</span><St s={p.status} /></span>{lateOf(p) > 0 && <small><Due p={p} /></small>}</span></button>{star(p)}</div>; })}</nav>
+          <div ref={detail} style={{ display: "contents" }}><Detail key={cur.id} p={cur} d={d} busy={busy} run={run} runRoad={runRoad} name={name} Av={Av} drafts={drafts.current} types={types} onPage={o.onPage} onGone={() => setOpen(null)} onEdit={() => setForm(cur)} onInvite={() => setInvite(cur.id)} setToast={setToast} /></div>
         </div>}
-      {form && <ProjForm p={form} cats={d.categories} busy={busy} btn={btn} go={goB} onClose={() => setForm(null)}
+      </main>
+      {form && <ProjForm p={form} cats={[...new Set([...(form.id && form.category ? [form.category] : []), ...d.categories])]} busy={busy} btn={btn} go={goB} onClose={() => setForm(null)}
         onSave={async (v) => { const r = await run(form.id ? { action: "update", id: form.id, ...v } : { action: "create", ...v }); if (!r.error) { setForm(null); if (r.id) go(r.id); } }} setToast={setToast} />}
       {inv && <Invite key={inv.id} p={inv} d={d} busy={busy} btn={btn} go={goB} Av={Av} onClose={() => setInvite(null)}
         onSend={async (invites, message) => { const r = await run({ action: "invite", id: inv.id, invites, message }); if (!r.error) setInvite(null); }} />}
-      {toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 flex min-h-[44px] max-w-[90vw] -translate-x-1/2 items-center gap-3 border border-l-4 bg-panel px-5 py-3 text-[14px] font-bold ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}><span>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</span>{!toast[1] && <button type="button" onClick={() => setToast(null)} className="min-h-[34px] border border-white/25 px-3 text-[13px] font-normal text-white">Close</button>}</div>}
-    </main>
+      {toast && <div role="status" className={`fixed bottom-3 left-1/2 z-50 flex min-h-[44px] max-w-[90vw] -translate-x-1/2 items-center gap-3 border border-l-4 bg-panel px-5 py-3 text-[15px] font-bold ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}><span>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</span>{!toast[1] && <button type="button" onClick={() => setToast(null)} className="pt-b">Close</button>}</div>}
+    </div>
   );
 }
 
@@ -129,13 +177,13 @@ type AvT = (p: { uid: string; s?: number }) => React.JSX.Element;
 function NeedsYou(p: { d: ProjData; hot: string | null; name: (u: string) => string; reload: () => Promise<void>; onMsg: (m: string, ok: boolean) => void; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const invites = p.d.projects.filter((x) => x.myRole === "pending");
-  const tasks = p.d.projects.filter((x) => x.myRole !== "pending" && x.status !== "done").flatMap((x) => x.tasks.filter((k) => !k.done && k.due && k.assigneeUid === p.d.me && daysTo(k.due) <= 3).map((k) => ({ k, x, n: daysTo(k.due) }))).sort((a, b) => a.n - b.n);
+  const tasks = p.d.projects.filter((x) => x.myRole !== "pending" && !closed(x)).flatMap((x) => x.tasks.filter((k) => !k.done && k.due && k.assigneeUid === p.d.me && daysTo(k.due) <= 3).map((k) => ({ k, x, n: daysTo(k.due) }))).sort((a, b) => a.n - b.n);
   if (!invites.length && !tasks.length) return null;
-  const shown = all ? tasks : tasks.slice(0, 6);
-  return <section aria-label="Needs you" className="mb-4 flex flex-col gap-2.5 border border-amber/50 bg-amber/5 px-4 py-3.5"><h2 className="m-0 font-head text-[16px] font-bold tracking-[2px] text-amber">NEEDS YOU</h2>
+  const shown = all ? tasks : tasks.slice(0, 4);
+  return <section aria-label="Needs you" className="pt-ny"><h2>NEEDS YOU</h2>
     {invites.map((x) => <InviteBanner key={x.id} p={x} me={p.d.me} reload={p.reload} hot={x.id === p.hot} onMsg={p.onMsg} onAccepted={() => p.onOpen(x.id)} by={p.name(x.members.find((m) => m.uid === p.d.me)?.invitedBy ?? "")} />)}
-    {tasks.length > 0 && <div className="flex flex-wrap gap-x-6 gap-y-1">{shown.map(({ k, x, n }) => <button key={x.id + k.id} type="button" title={x.title} onClick={() => p.onOpen(x.id)} className="min-h-[34px] text-left text-[14px] text-[#d6dde6] hover:text-white hover:underline"><b className="font-normal" style={{ color: n < 0 ? "#ff6b6b" : "#f59e0b" }}>{dueText(n)}</b> · {k.title}</button>)}
-      {tasks.length > shown.length && <button type="button" onClick={() => setAll(true)} className="min-h-[34px] text-[14px] text-cyan hover:underline">+ {tasks.length - shown.length} more</button>}</div>}
+    {tasks.length > 0 && <div className="pt-nt">{shown.map(({ k, x, n }) => <button key={x.id + k.id} type="button" title={x.title} onClick={() => p.onOpen(x.id)}><span className={n < 0 ? "late" : "gd"}>{dueText(n)}</span> · {k.title}</button>)}
+      {tasks.length > shown.length && <button type="button" onClick={() => setAll(true)} className="gd">+ {tasks.length - shown.length} more</button>}</div>}
   </section>;
 }
 
@@ -152,26 +200,55 @@ function InviteBanner({ p, me, by, reload, hot, onMsg, onAccepted }: { p: Proj; 
     dispatchEvent(new Event("hub:refresh"));
     await reload();
     if (accept) onAccepted(); };
-  return <div ref={box} role="alert" className={`flex flex-wrap items-center gap-3 border bg-[#0e151c] px-3.5 py-3 ${hot ? "border-amber" : "border-cyan/35"}`}>
-    <div className="min-w-0 flex-[1_1_300px]"><b className="block break-words font-head text-[17px] leading-tight text-white">{by} invited you to {p.title}</b><span className="break-words text-[13.5px] text-[#aeb9c4]">As {m?.role === "viewer" ? "viewer: you can read and comment." : "editor: you can add and finish tasks."}{m?.message ? ` “${m.message}”` : ""}{m?.atISO ? ` ${ago(m.atISO)} ago`.replace("now ago", "just now") : ""}</span>
-      {err && <span role="status" className="block text-[13px] text-bad">⚠ {err}</span>}</div>
-    <button type="button" disabled={busy} onClick={() => void answer(false)} className="min-h-[42px] border border-white/30 px-4 text-[13.5px] text-white disabled:opacity-45">Decline</button>
-    <button type="button" disabled={busy} onClick={() => void answer(true)} className="min-h-[42px] border border-ok bg-ok px-5 text-[13.5px] font-bold text-[#04150b] disabled:opacity-45">Accept and open</button></div>;
+  return <div ref={box} role="alert" className={`pt-inv ${hot ? "hot" : ""}`}>
+    <div><b>{by} invited you to {p.title}.</b> As {m?.role === "viewer" ? "viewer: you can read and comment." : "editor: you can add and finish tasks."}{m?.message ? ` “${m.message}”` : ""}{m?.atISO ? ` ${ago(m.atISO)} ago`.replace("now ago", "just now") : ""}
+      {err && <span role="status" className="late"> ⚠ {err}</span>}</div>
+    <button type="button" disabled={busy} onClick={() => void answer(true)} className="pt-b yes">Accept and open</button>
+    <button type="button" disabled={busy} onClick={() => void answer(false)} className="pt-b">Decline</button></div>;
 }
 
-function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: (b: Record<string, unknown>, quiet?: boolean) => Promise<{ error?: string }>; name: (u: string) => string; Av: AvT; btn: string; go: string; drafts: Map<string, Draft>;
+/** A box that saves when you leave it or press Enter (a date must not be saved while you are still typing the year). */
+function LateInput(p: { value: string; type?: string; label: string; max?: number; placeholder?: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(p.value);
+  useEffect(() => setV(p.value), [p.value]);
+  const save = () => { if (v.trim() !== p.value) p.onSave(v.trim()); };
+  return <input type={p.type ?? "text"} aria-label={p.label} maxLength={p.max} placeholder={p.placeholder} value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") save(); }} />;
+}
+
+/** ⋯ on a task: name, person, priority, date, place, delete. One Save, so one alert. */
+function EditTask(p: { k: ProjTask; team: string[]; name: (u: string) => string; busy: boolean; first: boolean; last: boolean; onSave: (patch: Record<string, unknown>) => void; onMove: (by: number) => void; onDelete: () => void }) {
+  const { k } = p;
+  const [mine, setMine] = useState<Partial<Pick<ProjTask, "title" | "assigneeUid" | "priority" | "due">>>({}); // only what you changed: the rest can be newer
+  const v = { title: k.title, assigneeUid: k.assigneeUid, priority: k.priority, due: k.due, ...mine };
+  const setV = (n: typeof v) => setMine(Object.fromEntries(Object.entries(n).filter(([key, x]) => x !== k[key as keyof typeof v])));
+  const patch = Object.fromEntries(Object.entries(mine).filter(([key, x]) => x !== k[key as keyof typeof v]));
+  return <form className="pt-ed" onSubmit={(e) => { e.preventDefault(); if (v.title.trim() && Object.keys(patch).length) p.onSave(patch); }}>
+    <label className="w">Name<input value={v.title} maxLength={200} onChange={(e) => setV({ ...v, title: e.target.value })} /></label>
+    <label>Who does it<select value={v.assigneeUid} onChange={(e) => setV({ ...v, assigneeUid: e.target.value })}><option value="">Nobody yet</option>{[...new Set([...p.team, ...(k.assigneeUid ? [k.assigneeUid] : [])])].map((u) => <option key={u} value={u}>{p.name(u)}</option>)}</select></label>
+    <label>Priority<select value={v.priority} onChange={(e) => setV({ ...v, priority: e.target.value as ProjTask["priority"] })}><option value="high">▲ High</option><option value="med">■ Medium</option><option value="low">▼ Low</option></select></label>
+    <label>Due date<input type="date" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} /></label>
+    <button type="submit" disabled={p.busy || !v.title.trim() || !Object.keys(patch).length} className="pt-b full">Save</button>
+    <button type="button" disabled={p.busy || p.first} aria-label={`Move ${k.title} up`} onClick={() => p.onMove(-1)} className="pt-b">↑ Up</button><button type="button" disabled={p.busy || p.last} aria-label={`Move ${k.title} down`} onClick={() => p.onMove(1)} className="pt-b">↓ Down</button>
+    <button type="button" disabled={p.busy} aria-label={`Delete ${k.title}`} onClick={p.onDelete} className="pt-b red">Delete</button></form>;
+}
+
+function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: Run; runRoad: Run; name: (u: string) => string; Av: AvT; drafts: Map<string, Draft>; types: string[];
   onPage: (id: string) => void; onGone: () => void; onEdit: () => void; onInvite: () => void; setToast: (t: [string, boolean]) => void }) {
-  const x = p.p, t = today(), role = x.myRole;
+  const x = p.p, t = today(), role = x.myRole, { busy, run, name } = p;
   const owner = role === "owner", edit = owner || role === "editor";
+  const [tab, setTab] = useState<"tasks" | "pics" | "talk" | "links" | "log">("tasks");
   const [tf, setTf] = useState("all");
+  const [ed, setEd] = useState(""); // the task whose ⋯ is open
+  const [add, setAdd] = useState(""); // the task that gets a sub-task
   const [dr, setDrRaw] = useState<Draft>(p.drafts.get(x.id) ?? EMPTY);
-  const setDr = (f: (o: Draft) => Draft) => setDrRaw((o) => { const n = f(o); p.drafts.set(x.id, n); return n; });
+  const setDr = (f: Partial<Draft> | ((o: Draft) => Draft)) => setDrRaw((o) => { const n = typeof f === "function" ? f(o) : { ...o, ...f }; p.drafts.set(x.id, n); return n; });
   const [up, setUp] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const team = [x.ownerUid, ...x.members.filter((m) => m.status === "active").map((m) => m.uid)];
-  const top = x.tasks.filter((k) => !k.parent);
+  const top = x.tasks.filter((k) => !k.parent), links = x.links ?? [], notes = x.notes ?? "";
   const show = (k: ProjTask) => tf === "all" || (tf === "mine" ? k.assigneeUid === p.d.me : tf === "open" ? !k.done : k.done);
-  const n = x.deadline ? daysTo(x.deadline) : null;
+  const n = x.deadline && !closed(x) ? daysTo(x.deadline) : null;
+  const update = (v: Record<string, unknown>) => void run({ action: "update", id: x.id, ...v }, true);
   const upload = async (files: File[]) => {
     if (!files.length) return;
     setUp(true);
@@ -182,88 +259,110 @@ function Detail(p: { p: Proj; d: ProjData; busy: boolean; run: (b: Record<string
       if (r.url) urls.push(r.url); else p.setToast([r.error ?? "Upload failed", false]);
     }
     setUp(false);
-    if (urls.length) await p.run({ action: "image.add", id: x.id, urls });
+    if (urls.length) await run({ action: "image.add", id: x.id, urls });
   };
-  const task = (k: ProjTask, sub = false): React.JSX.Element => {
-    const kids = x.tasks.filter((c) => c.parent === k.id), late = !k.done && !!k.due && k.due < t;
-    return <div key={k.id} className="flex flex-col gap-1.5">
-      <div className={`flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border px-3 py-1.5 hover:border-cyan/40 ${late ? "border-white/[.08] border-l-[3px] border-l-[#ff6b6b] bg-[#1a1317]" : "border-white/[.08] bg-[#0e151c]"} ${sub ? "ml-7" : ""}`}>
-        <button type="button" role="checkbox" aria-checked={k.done} aria-label={`${k.title}: ${k.done ? "done" : "not done"}`} disabled={!edit || p.busy} onClick={() => void p.run({ action: "task.update", id: x.id, taskId: k.id, patch: { done: !k.done } }, true)}
-          className="group/c -m-2 shrink-0 p-2 disabled:cursor-default"><span className={`grid h-5 w-5 place-items-center border text-[13px] group-hover/c:border-white ${k.done ? "border-ok bg-ok text-black" : "border-cyan"}`}>{k.done ? "✓" : ""}</span></button>
-        <span className={`min-w-[120px] flex-1 break-words text-[14px] ${k.done ? "text-[#aebdcc]" : "text-white"}`}>{k.title}</span>
-        {kids.length > 0 && <small className="text-[12.5px] text-[#aebdcc]">{kids.filter((c) => c.done).length} of {kids.length}</small>}
-        {k.priority === "high" && !k.done && <small className="text-[12px] text-bad">▲ High</small>}
-        {k.due && <span className="whitespace-nowrap text-[12.5px]" style={{ color: late ? "#ff6b6b" : k.done ? "#7d8a99" : "#f59e0b" }}>{late ? `⚠ ${dueText(daysTo(k.due))}` : day(k.due)}</span>}
-        {edit ? <select value={k.assigneeUid} aria-label={`Who does ${k.title}`} onChange={(e) => void p.run({ action: "task.update", id: x.id, taskId: k.id, patch: { assigneeUid: e.target.value } }, true)}
-            className="min-h-[34px] max-w-[150px] border border-transparent bg-[#0e151c] text-[12.5px] text-[#aeb9c4] hover:border-cyan/30"><option value="">Nobody yet</option>{team.map((u) => <option key={u} value={u}>{p.name(u)}</option>)}</select>
-          : k.assigneeUid ? <span className="text-[12.5px] text-[#aebdcc]">{p.name(k.assigneeUid)}</span> : null}
-        {edit && <button type="button" aria-label={`Delete ${k.title}`} onClick={async () => { if (await askBox(`DELETE TASK?\n\n${k.title}${kids.length ? `\n\nIts ${kids.length} sub-task(s) are deleted too.` : ""}`)) void p.run({ action: "task.delete", id: x.id, taskId: k.id }, true); }}
-          className="min-h-[34px] px-1.5 text-[13px] text-dim hover:text-bad">✕</button>}
-      </div>
-      {kids.filter(show).map((c) => task(c, true))}
+  const move = (k: ProjTask, by: number) => {
+    const same = x.tasks.filter((c) => c.parent === k.parent), i = same.indexOf(k), other = same[i + by];
+    if (!other) return;
+    const order = x.tasks.map((c) => (c.id === k.id ? other.id : c.id === other.id ? k.id : c.id));
+    void run({ action: "task.reorder", id: x.id, order }, true);
+  };
+  const row = (k: ProjTask, sub = false): React.JSX.Element => {
+    const kids = x.tasks.filter((c) => c.parent === k.id), nd = kids.filter((c) => c.done).length, late = !k.done && !closed(x) && !!k.due && k.due < t, same = x.tasks.filter((c) => c.parent === k.parent);
+    const st: Stat | "todo" = k.done ? "active" : nd ? "planning" : "todo", vis = kids.filter(show), adding = add === k.id;
+    const info = [k.priority === "high" && !k.done ? "▲ High" : "", k.assigneeUid ? name(k.assigneeUid) : sub ? "" : "Nobody yet", k.due ? (late ? `⚠ ${dueText(daysTo(k.due))}` : `due ${day(k.due)}`) : "", kids.length ? `${nd} of ${kids.length} sub-tasks` : ""].filter(Boolean).join(" · ");
+    return <div key={k.id} className={`${sub ? "pt-kid" : "pt-tk"} ${ed === k.id || adding ? "use" : ""} ${late ? "od" : ""}`}><div className="pt-tr">
+      <button type="button" role="checkbox" aria-checked={k.done} disabled={!edit || busy} onClick={() => void run({ action: "task.update", id: x.id, taskId: k.id, patch: { done: !k.done } }, true)} className={`pt-ck ${k.done ? "y" : ""}`}><i aria-hidden="true">{k.done ? "✓" : ""}</i><span><span className="x">{k.title}</span>{info && <small className={late ? "late" : ""}>{info}</small>}</span></button>
+      {!sub && <span className="pt-st" style={st === "todo" ? ({ "--k": "#6f8a98", "--i": "#c5d8e2" } as React.CSSProperties) : kv(st)}>{k.done ? "Done" : nd ? "In progress" : "To do"}</span>}
+      {!sub && edit && <button type="button" className="pt-b go" aria-label={`Add a sub-task to ${k.title}`} onClick={() => { setAdd(adding ? "" : k.id); setDr({ sub: "" }); }}>＋ Sub-task</button>}
+      {edit && <button type="button" className="pt-b sq" aria-expanded={ed === k.id} aria-label={`Change ${k.title}`} onClick={() => setEd(ed === k.id ? "" : k.id)}>⋯</button>}</div>
+      {ed === k.id && edit && <EditTask key={JSON.stringify([k.title, k.assigneeUid, k.priority, k.due])} k={k} team={team} name={name} busy={busy} first={same[0] === k} last={same.at(-1) === k} onMove={(by) => move(k, by)}
+        onSave={async (patch) => { const r = await run({ action: "task.update", id: x.id, taskId: k.id, patch }, true); if (!r.error) setEd(""); }}
+        onDelete={async () => { if (await askBox(`DELETE TASK?\n\n${k.title}${kids.length ? `\n\nIts ${kids.length} sub-task(s) are deleted too.` : ""}`)) void run({ action: "task.delete", id: x.id, taskId: k.id }, true); }} />}
+      {(vis.length > 0 || (adding && edit)) && <div className="pt-kids">{vis.map((c) => row(c, true))}
+        {adding && edit && <form className="pt-add" onSubmit={async (e) => { e.preventDefault(); const sent = dr.sub; if (!sent.trim() || busy) return; const r = await run({ action: "task.add", id: x.id, title: sent, parent: k.id }, true); if (!r.error) setDr((s) => (s.sub === sent ? { ...s, sub: "" } : s)); }}>
+          <input autoFocus value={dr.sub} maxLength={200} onChange={(e) => setDr({ sub: e.target.value })} placeholder="Write a sub-task" aria-label={`New sub-task for ${k.title}`} /><button type="submit" disabled={busy || !dr.sub.trim()} className="pt-b full">Add</button><button type="button" onClick={() => setAdd("")} className="pt-b">Close</button></form>}</div>}
     </div>;
   };
-  const road = x.road;
-  return <article aria-label={x.title} className="border border-cyan/30 bg-panel">
-    <header className="relative flex flex-col gap-2 border-b border-cyan/20 bg-[#0c1a24] px-5 py-4" style={x.cover ? { background: `linear-gradient(90deg,#0b1720f5 35%,#0b1720a0), url("${x.cover}") center/cover` } : undefined}>
-      <span className="text-[13px] text-[#aeb9c4]"><b className="font-normal" style={{ color: STAT[x.status][1] }}>{STAT[x.status][0]}</b> · {x.category} · Owner {p.name(x.ownerUid)} · {x.privacy === "private" ? "🔒 Private" : "Invite only"}{x.priority === "high" ? <span className="text-bad"> · ▲ High priority</span> : null}</span>
-      <h2 className="m-0 break-words font-head text-[26px] font-bold leading-tight text-white">{x.title}</h2>
-      {n !== null && x.status !== "done" && <span className="text-[13.5px]" style={{ color: n < 0 ? "#ff6b6b" : "#f59e0b" }}>{n < 0 ? `Deadline was ${day(x.deadline)}, ${-n} day${n === -1 ? "" : "s"} late` : `Due ${day(x.deadline)} (${n === 0 ? "today" : `${n} day${n === 1 ? "" : "s"}`})`}</span>}
-      <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] text-[#d6dde6]">{x.description || <span className="text-dim">No description yet.</span>}</p>
-      <div className="flex flex-wrap gap-2">{owner ? <><button type="button" onClick={p.onEdit} className={p.btn}>Edit</button><button type="button" onClick={() => file.current?.click()} className={p.btn}>Change cover</button>
-          <button type="button" onClick={async () => { if (await askBox(`DELETE PROJECT?\n\n${x.title}\n\nAll tasks, images and comments are removed.`)) { const r = await p.run({ action: "delete", id: x.id }); if (!r.error) { p.drafts.delete(x.id); p.onGone(); } } }} className="min-h-[40px] border border-bad/60 px-4 text-[13px] text-bad hover:bg-bad/10">Delete</button></>
-        : <button type="button" onClick={async () => { if (await askBox(`LEAVE PROJECT?\n\n${x.title}\n\nYour tasks go to nobody.`)) { const r = await p.run({ action: "leave", id: x.id }); if (!r.error) p.onGone(); } }} className="min-h-[40px] border border-amber/60 px-4 text-[13px] text-amber hover:bg-amber/10">Leave project</button>}</div>
+  const tabs: [typeof tab, string][] = [["tasks", "Tasks"], ["pics", `Pictures ${x.images.length || ""}`], ["talk", `Discussion ${x.comments.length || ""}`], ["links", `Links ${links.length || ""}`], ["log", "Activity"]];
+  const visible = top.filter((k) => show(k) || x.tasks.some((c) => c.parent === k.id && show(c)));
+  return <><article aria-label={x.title} className="pt-g pt-dt">
+    {x.cover && <img src={x.cover} alt="" className="pt-cv" />}
+    <div className="pt-top"><button type="button" onClick={(e) => { const l = e.currentTarget.closest(".pt-cols")?.querySelector(".pt-ls"); l?.scrollIntoView(); l?.querySelector<HTMLElement>(".o.on")?.focus({ preventScroll: true }); }} className="pt-b pt-back">↑ All projects</button><div className="pt-row"><h2 className="pt-ov">{x.title}</h2>
+        {owner ? <select aria-label="Status" value={x.status} disabled={busy} onChange={(e) => update({ status: e.target.value })} style={{ borderColor: STAT[x.status][1], color: STAT[x.status][2] }}>{GROUPS.map((k) => <option key={k} value={k}>{STAT[k][0]}</option>)}</select> : <St s={x.status} />}</div>
+      {n !== null && <span className={n < 0 ? "late" : "gd"}>{n < 0 ? `⚠ Deadline was ${day(x.deadline)}, ${-n} day${n === -1 ? "" : "s"} late` : `Due ${day(x.deadline)} (${n === 0 ? "today" : `${n} day${n === 1 ? "" : "s"}`})`}</span>}
+      <p className="pt-desc pt-ov">{x.description || <span className="mut">No description yet.</span>}</p>
+      <div className="pt-row">{owner ? <><button type="button" onClick={p.onEdit} className="pt-b">Edit</button><button type="button" onClick={() => file.current?.click()} className="pt-b">Change cover</button>
+          <button type="button" onClick={async () => { if (await askBox(`DELETE PROJECT?\n\n${x.title}\n\nAll tasks, images, notes and comments are removed.`)) { const r = await run({ action: "delete", id: x.id }); if (!r.error) { p.drafts.delete(x.id); p.onGone(); } } }} className="pt-b red">Delete</button></>
+        : <button type="button" onClick={async () => { if (await askBox(`LEAVE PROJECT?\n\n${x.title}\n\nYour tasks go to nobody.`)) { const r = await run({ action: "leave", id: x.id }); if (!r.error) p.onGone(); } }} className="pt-b">Leave project</button>}</div>
       <input ref={file} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
-        const r = await window.cn.hub.upload("505th_projects", f.name, f.type, new Uint8Array(await f.arrayBuffer())); if (r.url) void p.run({ action: "update", id: x.id, cover: r.url }); else p.setToast([r.error ?? "Upload failed", false]); }} />
-    </header>
-    <div className="flex flex-col gap-5 px-5 py-4">
-      <section aria-label="Tasks" className="flex flex-col gap-1.5"><div className="flex flex-wrap items-center gap-2"><h3 className="m-0 font-head text-[17px] font-bold text-cyan">Tasks <span className="font-normal text-[#aebdcc]">{top.filter((k) => k.done).length} of {top.length}{top.length < x.tasks.length ? " main tasks" : ""} done</span></h3><span className="flex-1" />
-          {(["all", "mine", "open", "done"] as const).map((k) => <button key={k} type="button" aria-pressed={tf === k} onClick={() => setTf(k)} className={`min-h-[34px] border px-3 text-[12.5px] ${tf === k ? "border-cyan text-cyan" : "border-white/15 text-dim hover:text-white"}`}>{k[0]!.toUpperCase() + k.slice(1)}</button>)}</div>
-        {top.filter((k) => show(k) || x.tasks.some((c) => c.parent === k.id && show(c))).map((k) => task(k))}
-        {!top.length && <p className="m-0 py-3 text-center text-[14px] text-dim">No tasks yet</p>}
-        {edit && <form className="flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); const sent = dr.title; if (!sent.trim()) return; const r = await p.run({ action: "task.add", id: x.id, title: sent, assigneeUid: dr.assigneeUid, due: dr.due, parent: top.some((k) => k.id === dr.parent) ? dr.parent : null }, true); if (!r.error) setDr((s) => (s.title === sent ? { ...s, title: "" } : s)); }}>
-          <input value={dr.title} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, title: v })); }} maxLength={200} placeholder="Add a task" aria-label="New task" className={`${fld} w-full`} />
-          <select value={dr.assigneeUid} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, assigneeUid: v })); }} aria-label="Who does it" className={`${fld} min-w-[130px] flex-1`}><option value="">Nobody yet</option>{team.map((u) => <option key={u} value={u}>{p.name(u)}</option>)}</select>
-          <input type="date" value={dr.due} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, due: v })); }} aria-label="Due date" className={fld} />
-          <select value={top.some((k) => k.id === dr.parent) ? dr.parent : ""} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, parent: v })); }} aria-label="Part of" className={`${fld} min-w-[130px] max-w-[220px] flex-1`}><option value="">Main task</option>{top.map((k) => <option key={k.id} value={k.id}>Part of: {k.title.slice(0, 30)}</option>)}</select>
-          <button type="submit" disabled={p.busy || !dr.title.trim()} className={p.go}>Add</button></form>}</section>
-      <div className="flex flex-wrap items-start gap-5">
-        <section aria-label="Team" className="min-w-0 flex-[1_1_270px]"><h3 className="m-0 mb-1 font-head text-[17px] font-bold text-cyan">Team</h3>
-          {[{ uid: x.ownerUid, role: "owner" as const, status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role; const mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
-            return <div key={m.uid} className={`flex gap-2.5 py-1.5 ${m.status === "pending" && owner ? "flex-wrap items-start" : "items-center"}`}><p.Av uid={m.uid} s={30} />
-              <div className="min-w-0 flex-1 text-[14px] text-white"><span className="block break-words">{p.name(m.uid)}</span><small className="block text-[12.5px] text-[#aebdcc]">{m.status === "pending" ? (owner ? inviteText(m as Proj["members"][number]) : "Invited, no answer yet") : r === "viewer" ? `${joined(m)}Reads and comments` : `${joined(m)}${mine.length} task${mine.length === 1 ? "" : "s"}, ${mine.filter((k) => k.done).length} done`}</small></div>
-              {owner && m.status === "pending" ? <InviteState m={m as Proj["members"][number]} name={p.name(m.uid)} priv={x.privacy === "private"} busy={p.busy} onRemind={() => void p.run({ action: "invite.remind", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO })}
-                  onCancel={async () => { if (await askBox(`CANCEL THE INVITE?\n\n${p.name(m.uid)} can no longer join ${x.title} with this invite.`, { cancel: "KEEP IT" })) void p.run({ action: "invite.cancel", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO }); }} />
-                : owner && m.uid !== x.ownerUid ? <select value={m.role} aria-label={`Role for ${p.name(m.uid)}`} onChange={async (e) => {
-                  const v = e.target.value; if (v === "remove") { if (await askBox(`REMOVE ${p.name(m.uid).toUpperCase()}?\n\nThey lose access to ${x.title}. Their tasks go to nobody.`)) void p.run({ action: "member", id: x.id, uid: m.uid, remove: true }); }
-                  else if (v === "owner") { if (await askBox(`HAND OVER OWNERSHIP?\n\n${p.name(m.uid)} becomes the owner of ${x.title}. You become an editor.`)) void p.run({ action: "transfer", id: x.id, uid: m.uid }); }
-                  else void p.run({ action: "member", id: x.id, uid: m.uid, role: v }); }}
-                  className="min-h-[34px] border bg-panel px-1.5 text-[12.5px]" style={{ color: ROLE[r][1], borderColor: `${ROLE[r][1]}66` }}><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="owner">Make owner</option><option value="remove">Remove</option></select>
-                : <span className="text-[13px]" style={{ color: ROLE[r][1] }}>{r[0]!.toUpperCase() + r.slice(1)}</span>}</div>; })}
-          {owner && <button type="button" onClick={p.onInvite} className={`${p.go} mt-2`}>Invite people</button>}</section>
-        {p.d.road && <section aria-label="On the roadmap" className="flex min-w-0 flex-[1_1_250px] flex-col gap-1.5 border border-gold/50 px-3.5 py-3 text-[14px]"><h3 className="m-0 font-head text-[17px] font-bold text-[#e9c65a]">{road ? "On the roadmap" : "Not on the roadmap"}</h3>
-          {road ? <><span className="break-words">{road.title !== x.title ? `${road.title}. ` : ""}List: {ROAD[road.list] ?? road.list}{road.when ? `. Target: ${road.when}` : ""}</span><span className="text-[13px] text-[#aebdcc]">Progress updates the roadmap automatically. Tasks, comments and team stay private.</span></>
-            : <span className="text-[13px] text-[#aebdcc]">To show it there, open the roadmap, add a point and pick this project in “Linked project”.</span>}
-          <button type="button" onClick={() => (road ? openPoint(road.id, p.onPage) : p.onPage("panel-roadmap"))} className="min-h-[38px] text-left text-[13.5px] text-[#e9c65a] hover:underline">{road ? "Open this point on the roadmap →" : "Open the roadmap →"}</button></section>}</div>
-      <section aria-label="Pictures"><h3 className="m-0 mb-2 font-head text-[17px] font-bold text-cyan">Pictures <span className="font-normal text-[#aebdcc]">{x.images.length}</span></h3>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-2" onDragOver={(e) => edit && e.preventDefault()} onDrop={(e) => { if (!edit) return; e.preventDefault(); void upload([...e.dataTransfer.files]); }}>
-          {x.images.map((im) => <figure key={im.url} className="relative m-0 aspect-[16/10] overflow-hidden border border-cyan/20"><a href={im.url} target="_blank" rel="noreferrer"><img src={im.url} alt={im.name || "Project picture"} loading="lazy" className="h-full w-full object-cover" /></a>
-            {edit && <figcaption className="absolute inset-x-0 bottom-0 flex justify-between bg-black/75 px-1.5 text-[12px]">{owner && x.cover !== im.url ? <button type="button" onClick={() => void p.run({ action: "update", id: x.id, cover: im.url })} className="min-h-[30px] text-white hover:underline">Make cover</button> : <span className="py-1.5 text-cyan">{x.cover === im.url ? "Cover" : ""}</span>}
-              <button type="button" onClick={async () => { if (await askBox("REMOVE PICTURE?\n\nIt is removed from this project.")) void p.run({ action: "image.remove", id: x.id, url: im.url }, true); }} className="min-h-[30px] text-bad hover:underline">Remove</button></figcaption>}</figure>)}
-          {edit && <label className="grid aspect-[16/10] cursor-pointer place-items-center border-2 border-dashed border-cyan/40 text-center text-[13px] text-cyan focus-within:outline focus-within:outline-2 focus-within:outline-amber hover:bg-cyan/5">{up ? "Uploading…" : "＋ Upload or drop"}<input type="file" accept="image/*" multiple disabled={up} className="sr-only" onChange={(e) => { void upload([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>}
-          {!edit && !x.images.length && <span className="text-[14px] text-dim">No pictures yet</span>}</div></section>
-      <section aria-label="Discussion"><h3 className="m-0 mb-2 font-head text-[17px] font-bold text-cyan">Discussion <span className="font-normal text-[#aebdcc]">team only</span></h3>
-        {x.comments.map((c) => <div key={c.id} className="mb-2.5 flex gap-2.5"><p.Av uid={c.uid} s={28} /><div className="min-w-0 flex-1 border border-white/[.08] bg-[#0e151c] px-3 py-2 text-[14px]">
-          <div className="flex items-baseline gap-2"><b className="font-normal text-cyan">{p.name(c.uid)}</b><small className="flex-1 text-[12px] text-[#aebdcc]">{`${ago(c.atISO)} ago`.replace("now ago", "just now")}</small>
-            {(owner || c.uid === p.d.me) && <button type="button" onClick={() => void p.run({ action: "comment.delete", id: x.id, commentId: c.id }, true)} className="min-h-[28px] text-[13px] text-[#aebdcc] hover:text-bad">Delete</button>}</div>
-          <div className="whitespace-pre-wrap break-words text-[#d6dde6]">{c.text}</div></div></div>)}
-        <div className="flex flex-wrap gap-2"><textarea value={dr.cm} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, cm: v })); }} rows={2} maxLength={2000} placeholder="Write a comment" aria-label="Comment" className={`${fld} min-w-[240px] flex-1 resize-y py-2`} />
-          <div className="flex flex-col gap-2"><select value="" aria-label="Tag someone, they get an alert" onChange={(e) => { const u = e.target.value; if (!u) return; setDr((s) => ({ ...s, tags: [...new Set([...s.tags, u])], cm: `${s.cm}${s.cm && !s.cm.endsWith(" ") ? " " : ""}@${p.name(u)} ` })); }} className={fld}><option value="">@ Tag someone</option>{team.filter((u) => u !== p.d.me).map((u) => <option key={u} value={u}>{p.name(u)}</option>)}</select>
-            <button type="button" disabled={p.busy || !dr.cm.trim()} onClick={async () => { const sent = dr.cm; const r = await p.run({ action: "comment", id: x.id, text: sent, mentions: dr.tags.filter((u) => sent.includes("@" + p.name(u))) }, true); if (!r.error) setDr((s) => (s.cm === sent ? { ...s, cm: "", tags: [] } : s)); }} className={p.go}>Post</button></div></div></section>
-      <section aria-label="Activity"><h3 className="m-0 mb-1 font-head text-[17px] font-bold text-cyan">Activity <span className="font-normal text-[#aebdcc]">started {day(x.createdAtISO.slice(0, 10))}, {PRI[x.priority][0].slice(2).toLowerCase()} priority</span></h3>
-        {[...x.activity].reverse().slice(0, 12).map((a, i) => <div key={i} className="flex gap-2 border-b border-white/5 py-1.5 text-[13px] text-[#aeb9c4]"><i aria-hidden="true" className="w-5 text-center not-italic">{a.icon}</i><span className="min-w-0 flex-1 break-words">{a.text}</span><small className="whitespace-nowrap text-[12px] text-[#aebdcc]">{ago(a.atISO)}</small></div>)}</section>
-    </div>
-  </article>;
+        const r = await window.cn.hub.upload("505th_projects", f.name, f.type, new Uint8Array(await f.arrayBuffer())).catch(() => ({ error: "Upload failed" }) as { url?: string; error?: string }); if (r.url) void run({ action: "update", id: x.id, cover: r.url }); else p.setToast([r.error ?? "Upload failed", false]); }} />
+      <div className="pt-tabs" role="group" aria-label="Parts of the project">{tabs.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={tab === k ? "on" : ""}><Ic d={UI[k]} s={18} />{l}</button>)}</div></div>
+    {tab === "tasks" && <div className="pt-tab">
+      <div className="pt-row"><b>{top.filter((k) => k.done).length} of {top.length} tasks done</b><Bar p={x} /><b>{pct(x)}%</b><select aria-label="Show tasks" value={tf} onChange={(e) => setTf(e.target.value)}><option value="all">All tasks</option><option value="mine">Mine</option><option value="open">Open</option><option value="done">Done</option></select></div>
+      {visible.map((k) => row(k))}
+      {!visible.length && <p className="pt-no">{top.length ? "No task here. Choose All tasks." : "No tasks yet"}</p>}
+      {edit && <form className="pt-add" onSubmit={async (e) => { e.preventDefault(); const sent = dr.title; if (!sent.trim() || busy) return; const r = await run({ action: "task.add", id: x.id, title: sent }, true); if (!r.error) setDr((s) => (s.title === sent ? { ...s, title: "" } : s)); }}>
+        <input value={dr.title} onChange={(e) => setDr({ title: e.target.value })} maxLength={200} placeholder="Add a task" aria-label="New task" /><button type="submit" disabled={busy || !dr.title.trim()} className="pt-b go">＋ Add task</button></form>}</div>}
+    {tab === "pics" && <div className="pt-tab"><div className="pt-gal" onDragOver={(e) => edit && e.preventDefault()} onDrop={(e) => { if (!edit) return; e.preventDefault(); void upload([...e.dataTransfer.files]); }}>
+        {x.images.map((im) => <figure key={im.url}><a href={im.url} target="_blank" rel="noreferrer"><img src={im.url} alt={im.name || "Project picture"} loading="lazy" /></a>
+          {edit && <figcaption>{owner && x.cover !== im.url ? <button type="button" className="pt-lk" onClick={() => void run({ action: "update", id: x.id, cover: im.url })}>Make cover</button> : <span>{x.cover === im.url ? "Cover" : ""}</span>}
+            <button type="button" className="pt-lk late" onClick={async () => { if (await askBox("REMOVE PICTURE?\n\nIt is removed from this project.")) void run({ action: "image.remove", id: x.id, url: im.url }, true); }}>Remove</button></figcaption>}</figure>)}
+        {edit && <label className="pt-up">{up ? "Uploading…" : "＋ Upload or drop"}<input type="file" accept="image/*" multiple disabled={up} className="pt-sr" onChange={(e) => { void upload([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>}</div>
+      {!edit && !x.images.length && <p className="pt-no">No pictures yet</p>}</div>}
+    {tab === "talk" && <div className="pt-tab">{x.comments.map((c) => <div key={c.id} className="pt-cm"><p.Av uid={c.uid} s={30} /><div><div className="h"><b>{name(c.uid)}</b><small>{`${ago(c.atISO)} ago`.replace("now ago", "just now")}</small>
+          {(owner || c.uid === p.d.me) && <button type="button" className="pt-lk late" onClick={() => void run({ action: "comment.delete", id: x.id, commentId: c.id }, true)}>Delete</button>}</div><div className="tx">{c.text}</div></div></div>)}
+      <textarea value={dr.cm} onChange={(e) => setDr({ cm: e.target.value })} rows={3} maxLength={2000} placeholder="Write a comment. Only the team sees it." aria-label="Comment" />
+      <div className="pt-row"><select value="" aria-label="Tag someone, they get an alert" onChange={(e) => { const u = e.target.value; if (!u) return; setDr((s) => ({ ...s, tags: [...new Set([...s.tags, u])], cm: `${s.cm}${s.cm && !s.cm.endsWith(" ") ? " " : ""}@${name(u)} ` })); }}><option value="">@ Tag someone</option>{team.filter((u) => u !== p.d.me).map((u) => <option key={u} value={u}>{name(u)}</option>)}</select>
+        <button type="button" disabled={busy || !dr.cm.trim()} onClick={async () => { const sent = dr.cm; const r = await run({ action: "comment", id: x.id, text: sent, mentions: dr.tags.filter((u) => sent.includes("@" + name(u))) }, true); if (!r.error) setDr((s) => (s.cm === sent ? { ...s, cm: "", tags: [] } : s)); }} className="pt-b full">Post</button></div></div>}
+    {tab === "links" && <div className="pt-tab">{links.map((l) => <div key={l.id} className="pt-ln"><a href={l.url} target="_blank" rel="noreferrer">{l.name || l.url}{l.name && <small>{l.url}</small>}</a>{edit && <button type="button" aria-label={`Remove ${l.name || l.url}`} onClick={async () => { if (await askBox(`REMOVE LINK?\n\n${l.name || l.url}`)) void run({ action: "link.remove", id: x.id, linkId: l.id }, true); }} className="pt-b sq">✕</button>}</div>)}
+      {!links.length && <p className="pt-no">No links yet. Add GitHub, Google Docs or YouTube links here.</p>}
+      {edit && <form className="pt-add" onSubmit={async (e) => { e.preventDefault(); const sent = dr.url; if (!sent.trim() || busy) return; const r = await run({ action: "link.add", id: x.id, url: sent, name: dr.urlName }, true); if (!r.error) setDr((s) => (s.url === sent ? { ...s, url: "", urlName: "" } : s)); }}>
+        <input value={dr.url} onChange={(e) => setDr({ url: e.target.value })} maxLength={500} placeholder="Paste a link" aria-label="Link" /><input value={dr.urlName} onChange={(e) => setDr({ urlName: e.target.value })} maxLength={80} placeholder="Name (optional)" aria-label="Name of the link" /><button type="submit" disabled={busy || !dr.url.trim()} className="pt-b go">Add link</button></form>}</div>}
+    {tab === "log" && <div className="pt-tab" style={{ gap: 0 }}><span className="mut">Started {day(x.createdAtISO.slice(0, 10))}</span>{[...x.activity].reverse().map((a, i) => <div key={i} className="pt-lg"><i aria-hidden="true">{a.icon}</i><span>{a.text}</span><small>{ago(a.atISO)}</small></div>)}</div>}
+  </article>
+  <div className="pt-sd">
+    <section className="pt-g" aria-label="Project information"><h3><Ic d={UI.info} />Project information</h3>
+      <div className="pt-f"><span>Owner</span><span className="pt-ov">{name(x.ownerUid)}</span></div>
+      {owner ? <>
+        <label className="pt-f"><span>Type</span><select value={x.category} disabled={busy} onChange={(e) => update({ category: e.target.value })}>{p.types.filter((c) => c === x.category || p.d.categories.includes(c)).map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label className="pt-f"><span>Priority</span><select value={x.priority} disabled={busy} onChange={(e) => update({ priority: e.target.value })} style={x.priority === "high" ? { borderColor: "#f0555a" } : undefined}><option value="high">▲ High</option><option value="med">■ Medium</option><option value="low">▼ Low</option></select></label>
+        <div className="pt-f"><span>Due date</span><LateInput type="date" label="Due date" value={x.deadline} onSave={(v) => void run({ action: "update", id: x.id, deadline: v }, true, true)} /></div>
+        <label className="pt-f"><span>Who sees it</span><select value={x.privacy} disabled={busy} onChange={async (e) => { const v = e.target.value; if (v === "private" && x.members.length && !(await askBox("MAKE IT PRIVATE?\n\nThe team keep their place, but they can't see the project while it is private.", { go: "MAKE PRIVATE", tone: "warn" }))) return; update({ privacy: v }); }}><option value="invite">People you invite</option><option value="private">Only you</option></select></label>
+        {(MODS.includes(x.category) || !!x.cls) && <div className="pt-f"><span>Class name</span><LateInput label="Class name" max={60} placeholder="Optional" value={x.cls ?? ""} onSave={(v) => void run({ action: "update", id: x.id, cls: v }, true, true)} /></div>}</>
+      : <><div className="pt-f"><span>Type</span><span>{x.category}</span></div><div className="pt-f"><span>Priority</span><span>{{ high: "▲ High", med: "■ Medium", low: "▼ Low" }[x.priority]}</span></div><div className="pt-f"><span>Due date</span><span>{x.deadline ? day(x.deadline) : "No date"}</span></div>{x.cls && <div className="pt-f"><span>Class name</span><span className="pt-ov">{x.cls}</span></div>}</>}
+    </section>
+    {p.d.road && <RoadBox x={x} busy={busy} edit={edit} run={p.runRoad} onPage={p.onPage} />}
+    <section className="pt-g" aria-label="Notes"><h3><Ic d={UI.notes} />Notes</h3>
+      {edit ? <><textarea rows={4} maxLength={5000} aria-label="Project notes" placeholder="Write notes for the team" value={dr.notes ?? notes} onChange={(e) => { const v = e.target.value; setDr((s) => ({ ...s, was: s.notes === null ? notes : s.was, notes: v })); }} />
+        {dr.notes !== null && dr.notes !== notes && <div className="pt-row"><button type="button" disabled={busy} className="pt-b full" onClick={async () => { const sent = dr.notes; const r = await run({ action: "notes", id: x.id, notes: sent, was: dr.was }, true); if (!r.error) setDr((s) => (s.notes === sent ? { ...s, notes: null } : { ...s, was: sent ?? "" })); }}>Save notes</button><button type="button" className="pt-b" onClick={() => setDr({ notes: null })}>Undo</button><span className="gd">Not saved yet</span></div>}</>
+        : <p className="pt-desc pt-ov">{notes || <span className="mut">No notes yet</span>}</p>}</section>
+    <section className="pt-g" aria-label="People"><div className="pt-row"><h3 style={{ flex: 1 }}><Ic d={UI.team} />People</h3>{owner && <button type="button" onClick={p.onInvite} className="pt-b go">＋ Invite</button>}</div>
+      {[{ uid: x.ownerUid, role: "owner" as const, status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role, mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
+        return <div key={m.uid} className="pt-pp"><p.Av uid={m.uid} s={34} />
+          <div>{name(m.uid)}<small>{m.status === "pending" ? (owner ? inviteText(m as Proj["members"][number]) : "Invited, no answer yet") : r === "viewer" ? `${joined(m)}Reads and comments` : `${joined(m)}${mine.length} task${mine.length === 1 ? "" : "s"}, ${mine.filter((k) => k.done).length} done`}</small></div>
+          {owner && m.status === "pending" ? <InviteState m={m as Proj["members"][number]} name={name(m.uid)} priv={x.privacy === "private"} busy={busy} onRemind={() => void run({ action: "invite.remind", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO })}
+              onCancel={async () => { if (await askBox(`CANCEL THE INVITE?\n\n${name(m.uid)} can no longer join ${x.title} with this invite.`, { cancel: "KEEP IT" })) void run({ action: "invite.cancel", id: x.id, uid: m.uid, inviteAt: (m as Proj["members"][number]).atISO }); }} />
+            : owner && m.uid !== x.ownerUid ? <select value={m.role} disabled={busy} aria-label={`Role for ${name(m.uid)}`} onChange={async (e) => {
+              const v = e.target.value; if (v === "remove") { if (await askBox(`REMOVE ${name(m.uid).toUpperCase()}?\n\nThey lose access to ${x.title}. Their tasks go to nobody.`)) void run({ action: "member", id: x.id, uid: m.uid, remove: true }); }
+              else if (v === "owner") { if (await askBox(`HAND OVER OWNERSHIP?\n\n${name(m.uid)} becomes the owner of ${x.title}. You become an editor.`)) void run({ action: "transfer", id: x.id, uid: m.uid }); }
+              else void run({ action: "member", id: x.id, uid: m.uid, role: v }); }}><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="owner">Make owner</option><option value="remove">Remove</option></select>
+            : <span style={{ color: ROLE[r][1] }}>{r[0]!.toUpperCase() + r.slice(1)}</span>}</div>; })}</section>
+  </div></>;
+}
+
+/** The project's point on the roadmap. Switch on = a new linked point (Staff only). Switch off = that point is deleted. */
+function RoadBox({ x, busy, edit, run, onPage }: { x: Proj; busy: boolean; edit: boolean; run: Run; onPage: (id: string) => void }) {
+  const road = x.road, may = road ? road.canDelete !== false && !!road.version : x.privacy !== "private";
+  const flip = async () => {
+    if (!road) return void run({ action: "create", mustLink: true, title: x.title, from: { title: x.title, stage: TO_STAGE[x.status], when: x.deadline ? new Date(`${x.deadline}T12:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "", list: "staff", bullets: [], images: [], proj: x.id } });
+    if (await askBox(`DELETE FROM THE ROADMAP?\n\n"${road.title}" and its pictures go from the roadmap. This project stays. Posts already in Discord stay.`)) void run({ action: "delete", id: road.id, version: road.version });
+  };
+  return <section className="pt-rd" aria-label="Roadmap"><div className="pt-row"><h3><Ic d={UI.map} />Roadmap</h3>{edit && <button type="button" role="switch" aria-checked={!!road} aria-label="Show this project on the roadmap" disabled={busy || !may} onClick={() => void flip()} className="pt-sw"><i /></button>}</div>
+    {road ? <><div className="bx"><div><b>{road.title}</b><span>{STAGE[road.stage ?? ""] ?? ""}</span></div><Bar p={x} /><div><span>{pct(x)}% done{road.when ? `, ${road.when}` : ""}</span></div></div>
+        <span>List: {ROAD[road.list] ?? road.list}. {x.privacy === "private" ? "This project is private, so the roadmap shows no progress." : "Progress updates by itself. Tasks, notes and people stay private."}</span>{edit && !may && <span>Only the person who added it, Commander or Developer can take it off.</span>}
+        <button type="button" className="pt-lk" onClick={() => openPoint(road.id, onPage)}>Open this point on the roadmap →</button></>
+      : <span>{x.privacy === "private" ? "A private project can't be on the roadmap. Change “Who sees it” first." : edit ? "Not on the roadmap. Switch it on to add this project. It starts on Staff only." : "Not on the roadmap."}</span>}</section>;
 }
 
 /** "Joined 2 h ago · " for the first week. */
@@ -276,11 +375,10 @@ function InviteState(p: { m: Proj["members"][number]; name: string; priv: boolea
   const last = Math.max(Date.parse(p.m.atISO) || 0, Date.parse(p.m.remindedISO ?? "") || 0);
   const wait = Math.max(0, Math.ceil((last + 3_600_000 - Date.now()) / 60_000));
   const steps: [string, boolean][] = [["Sent", true], ["Seen", !!p.m.seenISO], ["Joined", false]];
-  const b = "border px-2.5 py-1.5 text-[11px] disabled:opacity-45";
-  return <div className="w-full">
-    <div className="grid grid-cols-3 gap-1.5" role="img" aria-label={`${p.name}: ${p.m.seenISO ? "seen, not joined yet" : "sent, not seen yet"}`}>{steps.map(([l, on]) => <span key={l} className={`text-[11px] ${on ? "text-white" : "text-dim"}`}><i className={`mb-1 block h-[5px] ${on ? "bg-cyan" : "bg-white/10"}`} />{l}</span>)}</div>
-    <div className="mt-2 flex flex-wrap gap-1.5"><button type="button" disabled={p.busy || p.priv || wait > 0} onClick={p.onRemind} className={`${b} border-cyan text-cyan`}>{p.priv ? "Project is private" : wait ? `Remind in ${wait} min` : "Remind"}</button>
-      <button type="button" disabled={p.busy} onClick={p.onCancel} className={`${b} border-white/25 text-white`}>Cancel invite</button></div></div>;
+  return <div className="pt-iv">
+    <div className="st" role="img" aria-label={`${p.name}: ${p.m.seenISO ? "seen, not joined yet" : "sent, not seen yet"}`}>{steps.map(([l, on]) => <span key={l} className={on ? "on" : ""}><i />{l}</span>)}</div>
+    <div><button type="button" disabled={p.busy || p.priv || wait > 0} onClick={p.onRemind} className="pt-b go">{p.priv ? "Project is private" : wait ? `Remind in ${wait} min` : "Remind"}</button>
+      <button type="button" disabled={p.busy} onClick={p.onCancel} className="pt-b">Cancel invite</button></div></div>;
 }
 
 function Shell(p: { title: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode }) {
@@ -306,7 +404,7 @@ function Shell(p: { title: string; onClose: () => void; children: React.ReactNod
 }
 
 function ProjForm(p: { p: Partial<Proj>; cats: string[]; busy: boolean; btn: string; go: string; onClose: () => void; onSave: (v: Record<string, unknown>) => void; setToast: (t: [string, boolean]) => void }) {
-  const [v, setV] = useState({ title: p.p.title ?? "", description: p.p.description ?? "", category: p.p.category ?? "Operations", priority: p.p.priority ?? "med", status: p.p.status ?? "planning", deadline: p.p.deadline ?? "", privacy: p.p.privacy ?? "invite", cover: p.p.cover ?? "" });
+  const [v, setV] = useState({ title: p.p.title ?? "", description: p.p.description ?? "", category: p.p.category ?? "Other", priority: p.p.priority ?? "med", status: p.p.status ?? "planning", deadline: p.p.deadline ?? "", privacy: p.p.privacy ?? "invite", cover: p.p.cover ?? "" });
   const [up, setUp] = useState(false);
   const fld = "w-full border border-cyan/20 bg-[#070a0f] px-2.5 py-1.5 text-[13px] text-white outline-none focus:border-cyan [color-scheme:dark]";
   const lbl = "mb-1 mt-3 block text-[13px] tracking-[.5px] text-dim";
@@ -319,9 +417,9 @@ function ProjForm(p: { p: Partial<Proj>; cats: string[]; busy: boolean; btn: str
     <label htmlFor="pj-t" className={lbl}>NAME</label><input id="pj-t" maxLength={80} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} className={fld} />
     <label htmlFor="pj-d" className={lbl}>DESCRIPTION</label><textarea id="pj-d" rows={5} maxLength={5000} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className={`${fld} resize-y`} />
     <div className="grid grid-cols-2 gap-3">
-      <div><label htmlFor="pj-c" className={lbl}>CATEGORY</label><select id="pj-c" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} className={fld}>{p.cats.map((c) => <option key={c}>{c}</option>)}</select></div>
+      <div><label htmlFor="pj-c" className={lbl}>TYPE</label><select id="pj-c" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} className={fld}>{p.cats.map((c) => <option key={c}>{c}</option>)}</select></div>
       <div><label htmlFor="pj-dl" className={lbl}>DEADLINE (OPTIONAL)</label><input id="pj-dl" type="date" value={v.deadline} onChange={(e) => setV({ ...v, deadline: e.target.value })} className={fld} /></div>
-      <div><label htmlFor="pj-s" className={lbl}>STATUS</label><select id="pj-s" value={v.status} onChange={(e) => setV({ ...v, status: e.target.value as Proj["status"] })} className={fld}>{Object.entries(STAT).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
+      <div><label htmlFor="pj-s" className={lbl}>STATUS</label><select id="pj-s" value={v.status} onChange={(e) => setV({ ...v, status: e.target.value as Proj["status"] })} className={fld}>{Object.entries(STAT).map(([k, [l]]) => <option key={k} value={k}>{l.toUpperCase()}</option>)}</select></div>
       <div><label htmlFor="pj-p" className={lbl}>PRIORITY</label><select id="pj-p" value={v.priority} onChange={(e) => setV({ ...v, priority: e.target.value as Proj["priority"] })} className={fld}>{Object.entries(PRI).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
     </div>
     <span className={lbl}>WHO CAN SEE IT</span>

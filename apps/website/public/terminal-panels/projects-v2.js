@@ -1,66 +1,95 @@
 /**
- * WORKSPACE → PROJECT TRACKER v3 (approved mock 2026-12-22) — website Terminal.
+ * WORKSPACE → PROJECT TRACKER v4 (approved mock 2026-12-27) — website Terminal. Same page as the Hub (pages/Projects.tsx).
  * Same data + rules as the Hub app: everything goes through /api/terminal/projects (lib/projects/core.ts).
- * NEEDS YOU (invites, my late and due tasks) · List + details, or a Board by status.
- * Details: tasks (+ sub-tasks, assignee, due), team, "On the roadmap", pictures, discussion (@ tag), activity.
+ * Own menu on the left (scopes + project types), "Main menu" brings back the normal one. NEEDS YOU · status filters · List / Details / Board.
+ * Details: tasks + sub-tasks, pictures, discussion (@ tags), links, activity. Right side: information, roadmap, notes, people.
  * 🔒 Private (owner only) or 👥 Invite only. Owner / Editor / Viewer. Alerts go to the 🔔 bell — no Discord DMs.
  */
 import { addCss, ask, esc, mountPanel, notify, onReady, uploadImage } from "./_common.js";
 
-const ROOT = "projV3";
+const ROOT = "projV4", API = "/api/terminal/projects?v4";
 const PRI = { high: ["▲ HIGH", "#ff4d4d"], med: ["■ MED", "#f59e0b"], low: ["▼ LOW", "#7d8a99"] };
-const STAT = { active: ["ACTIVE", "#22e07a"], planning: ["PLANNING", "#00D9FF"], hold: ["ON HOLD", "#f59e0b"], done: ["DONE", "#9fb0c0"] };
-const ROAD = { staff: "Staff only", surprise: "Surprise. Hidden until the reveal", sup: "Supporters" };
-const ROLE = { owner: ["OWNER", "#c9a227"], editor: ["EDITOR", "#00D9FF"], viewer: ["VIEWER", "#7d8a99"], pending: ["PENDING", "#f59e0b"] };
+/** label · line colour · text colour · bar colour */
+const STAT = { active: ["Active", "#5fe02a", "#b6f59a", "#5fe02a"], planning: ["Planning", "#2aa8e0", "#a6e0ff", "#2aa8e0"], hold: ["On hold", "#f5b82e", "#ffd873", "#f5b82e"], done: ["Done", "#a879f5", "#d9c2ff", "#a879f5"], cancel: ["Cancelled", "#f0555a", "#ffa3a5", "#8b98a3"] };
+const GROUPS = Object.keys(STAT);
+const ROLE = { owner: "#ffd873", editor: "#8fe6f7", viewer: "#a9c2cf", pending: "#ffd873" };
+const ROAD = { staff: "Staff only", surprise: "Surprise, hidden until the reveal", sup: "Patreon only", all: "Everyone" };
+const STAGE = { done: "Finished", now: "Working on now", next: "Next", later: "Future" }, TO_STAGE = { active: "now", planning: "next", hold: "later", done: "done", cancel: "later" };
+const SCOPES = { all: "All projects", mine: "My projects", shared: "Shared with me", task: "Assigned to me", star: "Starred" };
+const MODS = ["Aux Mod", "Weapons", "Custom Armors", "Assets", "Zeus", "Mech Systems", "Mod"]; // types with an Arma class name
+/** Icon per project type (24 x 24). "*" = filled. */
+const ICON = {
+  "Aux Mod": "M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM12 5V2M12 22v-3M5 12H2M22 12h-3M7 7L5 5M19 19l-2-2M17 7l2-2M5 19l2-2",
+  Weapons: "*M1 9h14V8h2v1h6v2h-6l-1 1.5h-3L11.5 17H9l1-4.5H7L2.5 16H1z", "Custom Armors": "M8 3l1.5 4h5L16 3l3 2v6l-1.5 2v8h-11v-8L5 11V5zM8.5 13h7M8.5 17h7",
+  Assets: "M12 2.5l4.5 2.5v5L12 12.5 7.5 10V5zM6.5 12l4.5 2.5v5L6.5 22 2 19.5v-5zM17.5 12l4.5 2.5v5L17.5 22 13 19.5v-5z", Zeus: "*M13.5 2L5 13.5h6L9.5 22 19 10h-6.5z",
+  Website: "M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zM2.5 12h19M12 2.5c3 2.700 4.300 6 4.300 9.5S15 18.800 12 21.5C9 18.800 7.700 15.5 7.700 12S9 5.200 12 2.5z",
+  Hub: "M12 3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM5 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM19 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM12 8v5l-5 3.5M12 13l5 3.5",
+  "Bot (Cortana)": "M5 8h14v11H5zM12 8V4M9 12.5v2M15 12.5v2M2.5 12v4M21.5 12v4", "Mech Systems": "M8 3h8v6H8zM8 5H4.5v5L2.5 14M16 5h3.5v5l2 4M9.5 9L7 15v6H4M14.5 9L17 15v6h3",
+  "Logos & Brand": "M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4", Documentation: "M12 6C9.5 4.300 6 4 3 4.5v14c3-.5 6.5-.2 9 1.5 2.5-1.700 6-2 9-1.5v-14c-3-.5-6.5-.2-9 1.5zM12 6v14",
+  Operations: "M5 21V4M5 4h13l-3 4 3 4H5", Training: "M2 9l10-5 10 5-10 5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5", Recruitment: "M10 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM3 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M19 8v6M16 11h6", Admin: "M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z",
+  Mod: "M12 2.5l8 4.5v10l-8 4.5-8-4.5V7zM4 7l8 4.5L20 7M12 11.5v10", Other: "*M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
+};
+const UI = { tasks: "M4 4h16v16H4zM8 12l3 3 5-6", pics: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5", talk: "M4 4h16v12H10l-5 4v-4H4z", links: "M10 14l4-4M9 8l3-3a4 4 0 0 1 6 6l-3 3M15 16l-3 3a4 4 0 0 1-6-6l3-3", log: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l4 2",
+  info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1", notes: "M5 3h14v18H5zM8.5 8h7M8.5 12h7M8.5 16h5", map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", team: "M9 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4.5a4 4 0 0 1 0 7M18 14.5a5 5 0 0 1 4 4.5v2" };
+const svg = (d, z = 20) => { const f = d[0] === "*"; return `<svg viewBox="0 0 24 24" width="${z}" height="${z}" aria-hidden="true" fill="${f ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${z > 26 ? 1.7 : 2}" stroke-linejoin="round"><path d="${f ? d.slice(1) : d}"></path></svg>`; };
 const COLS = ["#00d9ff", "#22e07a", "#f59e0b", "#8b93f8", "#f472b6", "#2dd4bf", "#fb923c"];
 
-let D = null, hot = null, open = null, filter = "all", q = "", tf = "all", busy = false, root = null, poll = null, runNo = 0, want = null, shown = null, missed = false, allTasks = false, view = "list";
-try { if (localStorage.getItem("pj:view") === "board") view = "board"; } catch { /* storage off */ }
-const drafts = new Map(); // unfinished task / comment text per project
-const draft = (id) => { if (!drafts.has(id)) drafts.set(id, { title: "", assigneeUid: "", due: "", parent: "", cm: "", tags: [] }); return drafts.get(id); };
+let D = null, hot = null, open = null, scope = "all", type = "", stat = "all", q = "", tf = "all", tab = "tasks", ed = "", add = "", busy = false, root = null, poll = null, runNo = 0, want = null, shown = null, missed = false, allTasks = false, view = "details", own = true;
+const saved = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage off */ } };
+if (["list", "board"].includes(saved("pj:view4"))) view = saved("pj:view4");
+own = saved("pj:menu") !== "main";
+const drafts = new Map(); // unfinished text per project
+const draft = (id) => { if (!drafts.has(id)) drafts.set(id, { title: "", sub: "", cm: "", tags: [], url: "", urlName: "", notes: null, was: "" }); return drafts.get(id); };
+let E = null; // the open ⋯ box of a task: what you changed, not saved yet
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
-const day = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const day = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.slice(0, 4) === today().slice(0, 4) ? {} : { year: "numeric" }) }) : "");
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const ini = (n) => (String(n).replace(/^[A-Za-z0-9]+\.\s*/, "").replace(/["“”]/g, "").match(/\b\w/g) || ["?"]).slice(0, 2).join("").toUpperCase();
 const name = (uid) => D?.people.find((x) => x.uid === uid)?.name || "Unknown";
 const col = (uid) => COLS[[...String(uid)].reduce((s, c) => s + c.charCodeAt(0), 0) % COLS.length];
-const av = (uid, s = 24) => `<i class="av" title="${esc(name(uid))}" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.36)}px;background:${col(uid)}">${esc(ini(name(uid)))}</i>`;
+const av = (uid, s = 24) => `<i class="pt-av av" title="${esc(name(uid))}" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.4)}px;background:${col(uid)}">${esc(ini(name(uid)))}</i>`;
 const joined = (m) => (m.joinedISO && Date.now() - Date.parse(m.joinedISO) < 7 * 864e5 ? `Joined ${ago(m.joinedISO)} ago · `.replace("now ago", "just now") : "");
 const inviteText = (m) => (m.seenISO ? `Seen ${ago(m.seenISO)} ago, no answer yet` : `Sent ${ago(m.atISO)} ago, not seen yet`).replace("now ago", "just now");
 /** Owner's view of an unanswered invite: Sent → Seen → Joined, remind (once an hour, the server checks too), cancel. */
 const inviteState = (m, priv) => {
   const last = Math.max(Date.parse(m.atISO) || 0, Date.parse(m.remindedISO || "") || 0), wait = Math.max(0, Math.ceil((last + 3600000 - Date.now()) / 60000));
-  return `<div class="ivs"><div class="ivb" role="img" aria-label="${m.seenISO ? "Seen, not joined yet" : "Sent, not seen yet"}">${[["Sent", 1], ["Seen", m.seenISO], ["Joined", 0]].map(([l, on]) => `<span class="${on ? "on" : ""}"><i></i>${l}</span>`).join("")}</div>
-    <button class="b cy" data-x="remind" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}" ${wait || priv ? "disabled" : ""}>${priv ? "PROJECT IS PRIVATE" : wait ? `REMIND IN ${wait} MIN` : "REMIND"}</button> <button class="b" data-x="cancelinv" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}">CANCEL INVITE</button></div>`;
+  return `<div class="pt-iv"><div class="st" role="img" aria-label="${m.seenISO ? "Seen, not joined yet" : "Sent, not seen yet"}">${[["Sent", 1], ["Seen", m.seenISO], ["Joined", 0]].map(([l, on]) => `<span class="${on ? "on" : ""}"><i></i>${l}</span>`).join("")}</div>
+    <div><button class="pt-b go" data-x="remind" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}" ${wait || priv ? "disabled" : ""}>${priv ? "Project is private" : wait ? `Remind in ${wait} min` : "Remind"}</button><button class="pt-b" data-x="cancelinv" data-at="${esc(m.atISO)}" data-u="${esc(m.uid)}">Cancel invite</button></div></div>`;
 };
 const pct = (p) => { const t = p.tasks.filter((x) => !x.parent); return t.length ? Math.round((t.filter((x) => x.done).length / t.length) * 100) : p.status === "done" ? 100 : 0; };
 const daysTo = (d) => Math.round((Date.parse(`${d}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);
 const dueText = (n) => (n < 0 ? `Overdue ${-n} day${n === -1 ? "" : "s"}` : n === 0 ? "Due today" : n === 1 ? "Due tomorrow" : `Due in ${n} days`);
-const nextOf = (p) => (p.tasks.find((x) => !x.parent && !x.done) ?? p.tasks.find((x) => !x.done))?.title ?? (p.tasks.length ? "All tasks done" : "No tasks yet");
 const agoText = (iso) => `${ago(iso)} ago`.replace("now ago", "just now");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const live = () => D.projects.filter((p) => p.myRole !== "pending"); // an invite must be accepted first
-const found = () => live().filter((x) => (filter === "all" || (filter === "mine" ? x.myRole === "owner" : x.myRole !== "owner")) && `${x.title} ${x.description}`.toLowerCase().includes(q.trim().toLowerCase()));
-/** The project shown on the right: the one you opened. When a search or filter hides it: the first match, and it comes back when you clear the search. */
-const cur = () => { if (!D) return undefined; const l = found(); return l.find((p) => p.id === open) ?? l.find((p) => p.id === shown) ?? Object.keys(STAT).map((k) => l.find((p) => p.status === k)).find(Boolean); };
+const closed = (p) => p.status === "done" || p.status === "cancel";
+const inScope = (x, s) => s === "all" || (s === "mine" ? x.myRole === "owner" : s === "shared" ? x.myRole !== "owner" : s === "star" ? !!x.star : !closed(x) && x.tasks.some((k) => !k.done && k.assigneeUid === D.me));
+/** The projects of the menu and the search, before the status filter. */
+const base = () => live().filter((x) => inScope(x, scope) && (!type || x.category === type) && `${x.title} ${x.description} ${x.cls ?? ""} ${x.tasks.map((k) => k.title).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()));
+const found = () => base().filter((x) => stat === "all" || x.status === stat);
+const types = () => [...new Set([...D.categories, ...live().map((p) => p.category)])]; // + "Mod" from before v4, while a project still has it
+const clear = () => { q = ""; scope = "all"; type = ""; stat = "all"; };
+/** The project shown in Details: the one you opened. When a search or filter hides it: the first match, and it comes back when you clear the search. */
+const cur = () => { if (!D) return undefined; const l = found(); return l.find((p) => p.id === open) ?? l.find((p) => p.id === shown) ?? GROUPS.map((k) => l.find((p) => p.status === k)).find(Boolean); };
 
 /** auto = a refresh nobody asked for: it waits while a drop-down or date picker is in use, because drawing would close it. */
 async function load(auto) {
   const n = ++runNo;
-  const r = await fetch("/api/terminal/projects", { cache: "no-store" });
+  const r = await fetch(API, { cache: "no-store" });
   const b = await r.json().catch(() => ({}));
   if (n !== runNo) return; // a newer answer is on its way
   if (!r.ok) throw new Error(b.error || `Error ${r.status}`);
   const f = document.activeElement;
-  if (auto && !want && root?.contains(f) && (f.tagName === "SELECT" || f.type === "date")) { missed = true; return; } // D stays too: what you see is what a click changes
+  if (auto && !want && root?.contains(f) && (f.tagName === "SELECT" || f.type === "date" || f.dataset.late)) { missed = true; return; } // D stays too: what you see is what a click changes
   D = b; missed = false;
-  if (want) { const id = want; hot = id; go(id); (root?.querySelector(".inv.hot") || root?.querySelector(".dt"))?.scrollIntoView({ block: "start" }); return; } // opened from an alert
+  if (want) { const id = want; hot = id; go(id); (root?.querySelector(".pt-inv.hot") || root?.querySelector(".pt-dt"))?.scrollIntoView({ block: "start" }); return; } // opened from an alert
   draw(); // unfinished text and the keyboard stay (see draw)
 }
-async function run(body, quiet = false) {
-  busy = true;
+/** late = a box that saves by itself when you leave it: it must not swallow the click that made you leave it. */
+async function run(body, quiet = false, api = API, late = false) {
+  if (!late) busy = true;
   try {
-    const r = await fetch("/api/terminal/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(b.error || `Error ${r.status}`);
     if (b.warn) notify(String(b.msg), 1); else if (!quiet) notify("✓ " + String(b.msg || "Saved"));
@@ -75,85 +104,118 @@ async function run(body, quiet = false) {
   }
 }
 
-/* ───────── needs you ───────── */
+/* ───────── small parts ───────── */
+const kv = (s) => `--k:${STAT[s][1]};--i:${STAT[s][2]}`;
+const bar = (p) => `<span class="pt-pr" aria-hidden="true"><i style="width:${pct(p)}%;background:${STAT[p.status][3]}"></i></span>`;
+const st = (s) => `<span class="pt-st" style="${kv(s)}">${STAT[s][0]}</span>`;
+const lateOf = (p) => (closed(p) ? 0 : p.tasks.filter((k) => !k.done && k.due && k.due < today()).length);
+const due = (p) => { const n = lateOf(p); return n ? `<span class="late">⚠ ${n} overdue</span>` : `<span class="${p.deadline && p.deadline < today() && !closed(p) && p.status !== "hold" ? "late" : "mut"}">${p.deadline ? day(p.deadline) : "No date"}</span>`; };
+const lock = (p) => (p.privacy === "private" ? "🔒 " : "");
+const icon = (c) => ICON[c] ?? ICON.Other;
+const h3 = (d, t, x = "") => `<h3 ${x}>${svg(d)}${t}</h3>`;
+
+/* ───────── menu, needs you, filters ───────── */
+function menu() {
+  return `<nav class="pt-nav" aria-label="Project Tracker menu"><img src="/images/logo.png" alt="505th Expeditionary Force"><button data-x="main">← Main menu</button>${D.road ? '<button class="t" data-x="road">ROADMAP</button>' : ""}<span class="t" aria-current="page">PROJECT TRACKER</span>
+    ${Object.entries(SCOPES).map(([k, l]) => `<button class="s ${scope === k && !type ? "on" : ""}" data-f="${k}" aria-pressed="${scope === k && !type}">${l}<span class="n">${live().filter((p) => inScope(p, k)).length}</span></button>`).join("")}<h2>TYPES</h2>
+    ${types().map((t) => { const n = live().filter((p) => p.category === t).length; return `<button class="${type === t ? "on" : ""}" data-ty="${esc(t)}" aria-pressed="${type === t}">${svg(icon(t))}${esc(t)}${n ? `<span class="n mut">${n}</span>` : ""}</button>`; }).join("")}</nav>`;
+}
 function needs() {
   const inv = D.projects.filter((x) => x.myRole === "pending");
-  const tasks = live().filter((x) => x.status !== "done").flatMap((x) => x.tasks.filter((k) => !k.done && k.due && k.assigneeUid === D.me && daysTo(k.due) <= 3).map((k) => ({ k, x, n: daysTo(k.due) }))).sort((a, b) => a.n - b.n);
+  const tasks = live().filter((x) => !closed(x)).flatMap((x) => x.tasks.filter((k) => !k.done && k.due && k.assigneeUid === D.me && daysTo(k.due) <= 3).map((k) => ({ k, x, n: daysTo(k.due) }))).sort((a, b) => a.n - b.n);
   if (!inv.length && !tasks.length) return "";
-  const shown = allTasks ? tasks : tasks.slice(0, 6);
-  return `<section class="ny" aria-label="Needs you"><h2>NEEDS YOU</h2>${inv.map((x) => { const m = x.members.find((y) => y.uid === D.me) || {};
-    return `<div class="inv${x.id === hot ? " hot" : ""}" role="alert"><div><b>${esc(name(m.invitedBy))} invited you to ${esc(x.title)}</b><span>As ${m.role === "viewer" ? "viewer: you can read and comment." : "editor: you can add and finish tasks."}${m.message ? ` “${esc(m.message)}”` : ""}${m.atISO ? " " + agoText(m.atISO) : ""}</span></div>
-      <button class="bt" data-x="decline" data-id="${esc(x.id)}" data-at="${esc(m.atISO || "")}">Decline</button><button class="bt yes" data-x="accept" data-id="${esc(x.id)}" data-at="${esc(m.atISO || "")}">Accept and open</button></div>`; }).join("")}
-    ${tasks.length ? `<div class="nt">${shown.map(({ k, x, n }) => `<button data-open="${esc(x.id)}" data-t="${esc(k.id)}" title="${esc(x.title)}"><b style="color:${n < 0 ? "#ff6b6b" : "#f59e0b"}">${dueText(n)}</b> · ${esc(k.title)}</button>`).join("")}${tasks.length > shown.length ? `<button data-x="moretasks" style="color:#00D9FF">+ ${tasks.length - shown.length} more</button>` : ""}</div>` : ""}</section>`;
+  const l = allTasks ? tasks : tasks.slice(0, 4);
+  return `<section class="pt-ny" aria-label="Needs you"><h2>NEEDS YOU</h2>${inv.map((x) => { const m = x.members.find((y) => y.uid === D.me) || {};
+    return `<div class="pt-inv ${x.id === hot ? "hot" : ""}" role="alert"><div><b>${esc(name(m.invitedBy))} invited you to ${esc(x.title)}.</b> As ${m.role === "viewer" ? "viewer: you can read and comment." : "editor: you can add and finish tasks."}${m.message ? ` “${esc(m.message)}”` : ""}${m.atISO ? " " + agoText(m.atISO) : ""}</div>
+      <button class="pt-b yes" data-x="accept" data-id="${esc(x.id)}" data-at="${esc(m.atISO || "")}">Accept and open</button><button class="pt-b" data-x="decline" data-id="${esc(x.id)}" data-at="${esc(m.atISO || "")}">Decline</button></div>`; }).join("")}
+    ${tasks.length ? `<div class="pt-nt">${l.map(({ k, x, n }) => `<button data-open="${esc(x.id)}" data-t="${esc(k.id)}" title="${esc(x.title)}"><span class="${n < 0 ? "late" : "gd"}">${dueText(n)}</span> · ${esc(k.title)}</button>`).join("")}${tasks.length > l.length ? `<button class="gd" data-x="moretasks">+ ${tasks.length - l.length} more</button>` : ""}</div>` : ""}</section>`;
+}
+function filters() {
+  const b = base();
+  return `<div class="pt-bar"><button class="pt-chip ${stat === "all" ? "on" : ""}" style="--k:var(--c);--i:#c9f6ff" data-st="all" aria-pressed="${stat === "all"}">All&nbsp; ${b.length}</button>${GROUPS.map((k) => `<button class="pt-chip ${stat === k ? "on" : ""}" style="${kv(k)}" data-st="${k}" aria-pressed="${stat === k}">${STAT[k][0]}&nbsp; ${b.filter((p) => p.status === k).length}</button>`).join("")}
+    <select class="pt-sel" data-x="scope" aria-label="Which projects">${Object.entries(SCOPES).map(([k, l]) => `<option value="${k}" ${scope === k ? "selected" : ""}>${l}</option>`).join("")}</select><select class="pt-sel" data-x="type" aria-label="Project type"><option value="">All types</option>${types().map((t) => `<option ${type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+    <input type="search" id="pjQ" value="${esc(q)}" placeholder="Find a project or task" aria-label="Find a project or task"><div class="pt-views" role="group" aria-label="View">${["list", "details", "board"].map((v) => `<button class="${view === v ? "on" : ""}" data-v="${v}" aria-pressed="${view === v}">${cap(v)}</button>`).join("")}</div></div>`;
 }
 
-/* ───────── list + board ───────── */
-const bar = (p) => `<span class="prog" aria-hidden="true"><i style="width:${pct(p)}%;background:${STAT[p.status][1]}"></i></span>`;
-function dueOf(p) {
-  const t = today(), n = p.status === "done" ? 0 : p.tasks.filter((k) => !k.done && k.due && k.due < t).length;
-  if (n) return `<span class="late">⚠ ${n} overdue</span>`;
-  return p.status === "done" ? "<span>Finished</span>" : p.status === "hold" ? "<span>Paused</span>" : p.deadline ? `<span${p.deadline < t ? ' class="late"' : ""}>Due ${day(p.deadline)}</span>` : "<span>No date</span>";
-}
-const lock = (p) => (p.privacy === "private" ? "🔒 " : "");
-function listHtml(c) {
-  const l = found();
-  return `<nav class="ls" aria-label="Projects">${Object.entries(STAT).map(([k, [n, col1]]) => { const it = l.filter((p) => p.status === k); return it.length ? `<div><span class="gl" style="color:${col1}">${n} · ${it.length}</span>${it.map((p) => `<button class="li${p.id === c?.id ? " on" : ""}" data-open="${esc(p.id)}" ${p.id === c?.id ? 'aria-current="true"' : ""}><span class="r1"><b>${lock(p)}${esc(p.title)}</b><span>${pct(p)}%</span></span>${bar(p)}<span class="r2"><span class="nx">${esc(nextOf(p))}</span>${dueOf(p)}</span></button>`).join("")}</div>` : ""; }).join("")}</nav>`;
-}
-function boardHtml() {
-  const l = found();
-  return `<div class="bd">${Object.entries(STAT).map(([k, [n, col1]]) => { const it = l.filter((p) => p.status === k);
-    return `<section aria-label="${n}"><h2 style="color:${col1}">${n} · ${it.length}</h2>${it.map((p) => `<button class="cd" data-open="${esc(p.id)}">${p.cover ? `<span class="cv" aria-hidden="true" style="background:url('${esc(p.cover)}') center/cover"></span>` : ""}<span class="in"><b>${lock(p)}${esc(p.title)}</b><span class="nx2">${esc(nextOf(p))}</span>${bar(p)}<span class="r2"><span>${pct(p)}%</span>${dueOf(p)}</span></span></button>`).join("") || '<p class="no">None</p>'}</section>`; }).join("")}</div>`;
-}
+/* ───────── list, board ───────── */
+const sorted = (l) => GROUPS.flatMap((k) => l.filter((p) => p.status === k));
+const tableHtml = (l) => `<div class="pt-g pt-tw"><table class="pt-tb"><thead><tr><th scope="col">Project</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col" style="width:22%">Progress</th><th scope="col">Due</th></tr></thead><tbody>${sorted(l).map((p) => `<tr><th scope="row"><button class="pt-lk pt-ov" data-open="${esc(p.id)}">${lock(p)}${esc(p.title)}</button></th><td>${esc(p.category)}</td><td>${st(p.status)}</td><td><span class="r">${bar(p)}${pct(p)}%</span></td><td>${due(p)}</td></tr>`).join("")}</tbody></table></div>`;
+const boardHtml = (l) => `<div class="pt-bd">${GROUPS.filter((k) => stat === "all" || stat === k).map((k) => { const it = l.filter((p) => p.status === k); return `<section aria-label="${STAT[k][0]}" style="${kv(k)}"><h2>${STAT[k][0]}&nbsp; ${it.length}</h2>${it.map((p) => `<button class="pt-cd" data-open="${esc(p.id)}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : ""}<span><b>${lock(p)}${esc(p.title)}</b>${bar(p)}<span class="r"><span>${pct(p)}%</span>${due(p)}</span></span></button>`).join("") || '<p class="mut">None</p>'}</section>`; }).join("")}</div>`;
+const sideHtml = (l, c) => `<nav class="pt-g pt-ls" aria-label="Projects">${sorted(l).map((p) => `<div class="pt-li"><button class="o ${p.id === c.id ? "on" : ""}" data-open="${esc(p.id)}" ${p.id === c.id ? 'aria-current="true"' : ""}>${svg(icon(p.category), 30)}<span class="in"><span class="nm pt-ov">${lock(p)}${esc(p.title)}</span><span class="r">${bar(p)}<span class="pc">${pct(p)}%</span>${st(p.status)}</span>${lateOf(p) ? `<small>${due(p)}</small>` : ""}</span></button><button class="pt-star ${p.star ? "on" : ""}" data-x="star" data-id="${esc(p.id)}" aria-pressed="${!!p.star}" aria-label="${p.star ? "Remove star from" : "Star"} ${esc(p.title)}">${p.star ? "★" : "☆"}</button></div>`).join("")}</nav>`;
 
 /* ───────── one project ───────── */
+const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+const PRIS = [["high", "▲ High"], ["med", "■ Medium"], ["low", "▼ Low"]];
+function taskHtml(x, k, o, sub) {
+  const kids = x.tasks.filter((c) => c.parent === k.id), nd = kids.filter((c) => c.done).length, late = !k.done && !closed(x) && k.due && k.due < today(), vis = kids.filter(o.show), adding = add === k.id && o.edit, on = ed === k.id && o.edit;
+  const same = x.tasks.filter((c) => c.parent === k.parent), v = on && E?.id === k.id ? { ...k, ...E.patch } : k;
+  const info = [k.priority === "high" && !k.done ? "▲ High" : "", k.assigneeUid ? name(k.assigneeUid) : sub ? "" : "Nobody yet", k.due ? (late ? `⚠ ${dueText(daysTo(k.due))}` : `due ${day(k.due)}`) : "", kids.length ? `${nd} of ${kids.length} sub-tasks` : ""].filter(Boolean).join(" · ");
+  return `<div class="${sub ? "pt-kid" : "pt-tk"} ${on || adding ? "use" : ""} ${late ? "od" : ""}"><div class="pt-tr"><button class="pt-ck ${k.done ? "y" : ""}" role="checkbox" aria-checked="${k.done}" data-x="tick" data-t="${esc(k.id)}" ${o.edit ? "" : "disabled"}><i aria-hidden="true">${k.done ? "✓" : ""}</i><span><span class="x">${esc(k.title)}</span>${info ? `<small class="${late ? "late" : ""}">${esc(info)}</small>` : ""}</span></button>
+    ${sub ? "" : `<span class="pt-st" style="${k.done ? kv("active") : nd ? kv("planning") : "--k:#6f8a98;--i:#c5d8e2"}">${k.done ? "Done" : nd ? "In progress" : "To do"}</span>${o.edit ? `<button class="pt-b go" data-x="sub" data-t="${esc(k.id)}" aria-label="Add a sub-task to ${esc(k.title)}">＋ Sub-task</button>` : ""}`}${o.edit ? `<button class="pt-b sq" data-x="more" data-t="${esc(k.id)}" aria-expanded="${on}" aria-label="Change ${esc(k.title)}">⋯</button>` : ""}</div>
+    ${on ? `<form class="pt-ed" data-form="edit" data-t="${esc(k.id)}"><label class="w">Name<input data-e="title" maxlength="200" value="${esc(v.title)}"></label><label>Who does it<select data-e="assigneeUid"><option value="">Nobody yet</option>${opt([...new Set([...o.team, ...(k.assigneeUid ? [k.assigneeUid] : [])])].map((u) => [u, name(u)]), v.assigneeUid)}</select></label><label>Priority<select data-e="priority">${opt(PRIS, v.priority)}</select></label><label>Due date<input type="date" data-e="due" value="${esc(v.due)}"></label>
+      <button class="pt-b full" data-x="saveedit" ${E?.id === k.id && Object.keys(E.patch).length ? "" : "disabled"}>Save</button><button type="button" class="pt-b" data-x="up" data-t="${esc(k.id)}" aria-label="Move ${esc(k.title)} up" ${same[0] === k ? "disabled" : ""}>↑ Up</button><button type="button" class="pt-b" data-x="down" data-t="${esc(k.id)}" aria-label="Move ${esc(k.title)} down" ${same.at(-1) === k ? "disabled" : ""}>↓ Down</button><button type="button" class="pt-b red" data-x="deltask" data-t="${esc(k.id)}" aria-label="Delete ${esc(k.title)}">Delete</button></form>` : ""}
+    ${vis.length || adding ? `<div class="pt-kids">${vis.map((c) => taskHtml(x, c, o, true)).join("")}${adding ? `<form class="pt-add" data-form="sub"><input data-d="sub" maxlength="200" placeholder="Write a sub-task" aria-label="New sub-task for ${esc(k.title)}" value="${esc(draft(x.id).sub)}"><button class="pt-b full">Add</button><button type="button" class="pt-b" data-x="nosub">Close</button></form>` : ""}</div>` : ""}</div>`;
+}
+function tabHtml(x, o) {
+  const dr = draft(x.id), links = x.links ?? [], owner = x.myRole === "owner";
+  if (tab === "tasks") {
+    const top = x.tasks.filter((k) => !k.parent), vis = top.filter((k) => o.show(k) || x.tasks.some((c) => c.parent === k.id && o.show(c)));
+    return `<div class="pt-tab"><div class="pt-row"><b>${top.filter((k) => k.done).length} of ${top.length} tasks done</b>${bar(x)}<b>${pct(x)}%</b><select data-x="tf" aria-label="Show tasks">${opt([["all", "All tasks"], ["mine", "Mine"], ["open", "Open"], ["done", "Done"]], tf)}</select></div>
+      ${vis.map((k) => taskHtml(x, k, o)).join("") || `<p class="pt-no">${top.length ? "No task here. Choose All tasks." : "No tasks yet"}</p>`}${o.edit ? `<form class="pt-add" data-form="task"><input data-d="title" maxlength="200" placeholder="Add a task" aria-label="New task" value="${esc(dr.title)}"><button class="pt-b go">＋ Add task</button></form>` : ""}</div>`;
+  }
+  if (tab === "pics") return `<div class="pt-tab"><div class="pt-gal" data-drop="${o.edit ? 1 : 0}">${x.images.map((im) => `<figure><a href="${esc(im.url)}" target="_blank" rel="noopener"><img src="${esc(im.url)}" alt="${esc(im.name || "Project picture")}" loading="lazy"></a>${o.edit ? `<figcaption>${owner && x.cover !== im.url ? `<button class="pt-lk" data-x="setcover" data-u="${esc(im.url)}">Make cover</button>` : `<span>${x.cover === im.url ? "Cover" : ""}</span>`}<button class="pt-lk late" data-x="delimg" data-u="${esc(im.url)}">Remove</button></figcaption>` : ""}</figure>`).join("")}
+      ${o.edit ? '<label class="pt-up">＋ Upload or drop<input type="file" class="pt-sr" accept="image/*" multiple data-up="images"></label>' : ""}</div>${o.edit || x.images.length ? "" : '<p class="pt-no">No pictures yet</p>'}</div>`;
+  if (tab === "talk") return `<div class="pt-tab">${x.comments.map((c) => `<div class="pt-cm">${av(c.uid, 30)}<div><div class="h"><b>${esc(name(c.uid))}</b><small>${agoText(c.atISO)}</small>${owner || c.uid === D.me ? `<button class="pt-lk late" data-x="delcm" data-c="${esc(c.id)}">Delete</button>` : ""}</div><div class="tx">${esc(c.text)}</div></div></div>`).join("")}
+      <textarea data-d="cm" rows="3" maxlength="2000" placeholder="Write a comment. Only the team sees it." aria-label="Comment">${esc(dr.cm)}</textarea><div class="pt-row"><select data-x="tag" aria-label="Tag someone, they get an alert"><option value="">@ Tag someone</option>${opt(o.team.filter((u) => u !== D.me).map((u) => [u, name(u)]))}</select><button class="pt-b full" data-x="post">Post</button></div></div>`;
+  if (tab === "links") return `<div class="pt-tab">${links.map((l) => `<div class="pt-ln"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || l.url)}${l.name ? `<small>${esc(l.url)}</small>` : ""}</a>${o.edit ? `<button class="pt-b sq" data-x="dellink" data-id="${esc(l.id)}" aria-label="Remove ${esc(l.name || l.url)}">✕</button>` : ""}</div>`).join("") || '<p class="pt-no">No links yet. Add GitHub, Google Docs or YouTube links here.</p>'}
+      ${o.edit ? `<form class="pt-add" data-form="link"><input data-d="url" maxlength="500" placeholder="Paste a link" aria-label="Link" value="${esc(dr.url)}"><input data-d="urlName" maxlength="80" placeholder="Name (optional)" aria-label="Name of the link" value="${esc(dr.urlName)}"><button class="pt-b go">Add link</button></form>` : ""}</div>`;
+  return `<div class="pt-tab" style="gap:0"><span class="mut">Started ${day(x.createdAtISO.slice(0, 10))}</span>${[...x.activity].reverse().map((a) => `<div class="pt-lg"><i aria-hidden="true">${esc(a.icon)}</i><span>${esc(a.text)}</span><small>${ago(a.atISO)}</small></div>`).join("")}</div>`;
+}
+/** The project's point on the roadmap. Switch on = a new linked point (Staff only). Switch off = that point is deleted. */
+function roadHtml(x, edit) {
+  const r = x.road, may = r ? r.canDelete !== false && r.version : x.privacy !== "private";
+  return `<section class="pt-rd" aria-label="Roadmap"><div class="pt-row">${h3(UI.map, "Roadmap")}${edit ? `<button class="pt-sw" role="switch" aria-checked="${!!r}" aria-label="Show this project on the roadmap" data-x="flip" ${may ? "" : "disabled"}><i></i></button>` : ""}</div>
+    ${r ? `<div class="bx"><div><b>${esc(r.title)}</b><span>${STAGE[r.stage] || ""}</span></div>${bar(x)}<div><span>${pct(x)}% done${r.when ? `, ${esc(r.when)}` : ""}</span></div></div><span>List: ${esc(ROAD[r.list] || r.list)}. ${x.privacy === "private" ? "This project is private, so the roadmap shows no progress." : "Progress updates by itself. Tasks, notes and people stay private."}</span>${edit && !may ? "<span>Only the person who added it, Commander or Developer can take it off.</span>" : ""}<button class="pt-lk" data-x="road" data-id="${esc(r.id)}">Open this point on the roadmap →</button>`
+      : `<span>${x.privacy === "private" ? "A private project can't be on the roadmap. Change “Who sees it” first." : edit ? "Not on the roadmap. Switch it on to add this project. It starts on Staff only." : "Not on the roadmap."}</span>`}</section>`;
+}
 function detail(x) {
-  const t = today(), role = x.myRole, owner = role === "owner", edit = owner || role === "editor", dr = draft(x.id);
+  const role = x.myRole, owner = role === "owner", edit = owner || role === "editor", dr = draft(x.id), notes = x.notes ?? "", n = x.deadline && !closed(x) ? daysTo(x.deadline) : null;
   const team = [x.ownerUid, ...x.members.filter((m) => m.status === "active").map((m) => m.uid)];
-  const top = x.tasks.filter((k) => !k.parent), n = x.deadline ? daysTo(x.deadline) : null, road = x.road;
-  const show = (k) => tf === "all" || (tf === "mine" ? k.assigneeUid === D.me : tf === "open" ? !k.done : k.done);
-  const opts = (sel) => `<option value="">Nobody yet</option>${team.map((u) => `<option value="${esc(u)}" ${u === sel ? "selected" : ""}>${esc(name(u))}</option>`).join("")}`;
-  const task = (k, sub) => { const kids = x.tasks.filter((c) => c.parent === k.id), late = !k.done && k.due && k.due < t;
-    return `<div class="tk${sub ? " kid" : ""}${late ? " od" : ""}"><button class="cb ${k.done ? "y" : ""}" role="checkbox" aria-checked="${k.done}" aria-label="${esc(k.title)}: ${k.done ? "done" : "not done"}" data-x="tick" data-t="${esc(k.id)}" ${edit ? "" : "disabled"}><i>${k.done ? "✓" : ""}</i></button>
-      <span class="tt ${k.done ? "dn" : ""}">${esc(k.title)}</span>${kids.length ? `<small>${kids.filter((c) => c.done).length} of ${kids.length}</small>` : ""}${k.priority === "high" && !k.done ? '<small style="color:#ff6b6b">▲ High</small>' : ""}
-      ${k.due ? `<span class="due" style="color:${late ? "#ff6b6b" : k.done ? "#7d8a99" : "#f59e0b"}">${late ? "⚠ " + dueText(daysTo(k.due)) : day(k.due)}</span>` : ""}
-      ${edit ? `<select class="asg" data-x="assign" data-t="${esc(k.id)}" aria-label="Who does ${esc(k.title)}">${opts(k.assigneeUid)}</select><button class="del" data-x="deltask" data-t="${esc(k.id)}" aria-label="Delete ${esc(k.title)}">✕</button>` : k.assigneeUid ? `<small>${esc(name(k.assigneeUid))}</small>` : ""}</div>
-      ${kids.filter(show).map((c) => task(c, true)).join("")}`; };
-  return `<article class="dt" aria-label="${esc(x.title)}"><header style="${x.cover ? `background:linear-gradient(90deg,#0b1720f5 35%,#0b1720a0),url('${esc(x.cover)}') center/cover` : ""}">
-      <span class="mt"><b style="color:${STAT[x.status][1]}">${STAT[x.status][0]}</b> · ${esc(x.category)} · Owner ${esc(name(x.ownerUid))} · ${x.privacy === "private" ? "🔒 Private" : "Invite only"}${x.priority === "high" ? ' · <span class="late">▲ High priority</span>' : ""}</span>
-      <h2>${esc(x.title)}</h2>${n !== null && x.status !== "done" ? `<span style="color:${n < 0 ? "#ff6b6b" : "#f59e0b"}">${n < 0 ? `Deadline was ${day(x.deadline)}, ${-n} day${n === -1 ? "" : "s"} late` : `Due ${day(x.deadline)} (${n === 0 ? "today" : `${n} day${n === 1 ? "" : "s"}`})`}</span>` : ""}
-      <p class="desc">${x.description ? esc(x.description) : '<span class="dim">No description yet.</span>'}</p>
-      <div class="ac">${owner ? '<button class="bt" data-x="edit">Edit</button><label class="bt fl">Change cover<input type="file" class="sr" accept="image/*" data-up="cover"></label><button class="bt red" data-x="delproj">Delete</button>' : '<button class="bt am" data-x="leave">Leave project</button>'}</div></header>
-    <div class="bdy"><section aria-label="Tasks"><div class="hh"><h3>Tasks <span>${top.filter((k) => k.done).length} of ${top.length}${top.length < x.tasks.length ? " main tasks" : ""} done</span></h3>${["all", "mine", "open", "done"].map((k) => `<button class="ch ${tf === k ? "on" : ""}" data-tf="${k}" aria-pressed="${tf === k}">${cap(k)}</button>`).join("")}</div>
-      ${top.filter((k) => show(k) || x.tasks.some((c) => c.parent === k.id && show(c))).map((k) => task(k)).join("") || (top.length ? "" : '<p class="no">No tasks yet</p>')}
-      ${edit ? `<form class="add" data-form="task"><input class="fld all" name="title" data-d="title" maxlength="200" placeholder="Add a task" aria-label="New task" value="${esc(dr.title)}"><select class="fld" name="assigneeUid" data-d="assigneeUid" aria-label="Who does it">${opts(dr.assigneeUid)}</select><input class="fld" type="date" name="due" data-d="due" aria-label="Due date" value="${esc(dr.due)}">
-        <select class="fld pr" name="parent" data-d="parent" aria-label="Part of"><option value="">Main task</option>${top.map((k) => `<option value="${esc(k.id)}" ${dr.parent === k.id ? "selected" : ""}>Part of: ${esc(k.title.slice(0, 30))}</option>`).join("")}</select><button class="bt cy" data-x="addtask">Add</button></form>` : ""}</section>
-    <div class="two"><section class="tm" aria-label="Team"><h3>Team</h3>${[{ uid: x.ownerUid, role: "owner", status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role, mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
-      return `<div class="mem ${m.status === "pending" && owner ? "own" : ""}">${av(m.uid, 30)}<div><span>${esc(name(m.uid))}</span><small>${m.status === "pending" ? (owner ? inviteText(m) : "Invited, no answer yet") : r === "viewer" ? `${joined(m)}Reads and comments` : `${joined(m)}${mine.length} task${mine.length === 1 ? "" : "s"}, ${mine.filter((k) => k.done).length} done`}</small></div>
-        ${owner && m.status === "pending" ? inviteState(m, x.privacy === "private") : owner && m.uid !== x.ownerUid ? `<select class="rs" data-x="role" data-u="${esc(m.uid)}" style="color:${ROLE[r][1]};border-color:${ROLE[r][1]}66" aria-label="Role for ${esc(name(m.uid))}"><option value="editor" ${m.role === "editor" ? "selected" : ""}>Editor</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>Viewer</option><option value="owner">Make owner</option><option value="remove">Remove</option></select>`
-          : `<span class="rb" style="color:${ROLE[r][1]}">${cap(r)}</span>`}</div>`; }).join("")}${owner ? '<button class="bt cy" data-x="invite">Invite people</button>' : ""}</section>
-      ${D.road ? `<section class="rd" aria-label="On the roadmap"><h3>${road ? "On the roadmap" : "Not on the roadmap"}</h3>${road ? `<span>${road.title !== x.title ? esc(road.title) + ". " : ""}List: ${esc(ROAD[road.list] || road.list)}${road.when ? `. Target: ${esc(road.when)}` : ""}</span><small>Progress updates the roadmap automatically. Tasks, comments and team stay private.</small>` : "<small>To show it there, open the roadmap, add a point and pick this project in “Linked project”.</small>"}<button data-x="road" data-id="${esc(road?.id || "")}">${road ? "Open this point on the roadmap →" : "Open the roadmap →"}</button></section>` : ""}</div>
-    <section aria-label="Pictures"><h3>Pictures <span>${x.images.length}</span></h3><div class="gal" data-drop="${edit ? 1 : 0}">${x.images.map((im) => `<figure><a href="${esc(im.url)}" target="_blank" rel="noopener"><img src="${esc(im.url)}" alt="${esc(im.name || "Project picture")}" loading="lazy"></a>
-      ${edit ? `<figcaption>${owner && x.cover !== im.url ? `<button data-x="setcover" data-u="${esc(im.url)}">Make cover</button>` : `<span class="cy">${x.cover === im.url ? "Cover" : ""}</span>`}<button class="late" data-x="delimg" data-u="${esc(im.url)}">Remove</button></figcaption>` : ""}</figure>`).join("")}
-      ${edit ? '<label class="upl">＋ Upload or drop<input type="file" class="sr" accept="image/*" multiple data-up="images"></label>' : x.images.length ? "" : '<span class="dim">No pictures yet</span>'}</div></section>
-    <section aria-label="Discussion"><h3>Discussion <span>team only</span></h3>${x.comments.map((c) => `<div class="cm">${av(c.uid, 28)}<div class="cb2"><div class="ct"><b>${esc(name(c.uid))}</b><small>${agoText(c.atISO)}</small>${owner || c.uid === D.me ? `<button class="del" data-x="delcm" data-c="${esc(c.id)}">Delete</button>` : ""}</div><div>${esc(c.text).replace(/\n/g, "<br>")}</div></div></div>`).join("")}
-      <div class="add"><textarea class="fld gr" data-d="cm" rows="2" maxlength="2000" placeholder="Write a comment" aria-label="Comment">${esc(dr.cm)}</textarea><div class="tg"><select class="fld" data-x="tag" aria-label="Tag someone, they get an alert"><option value="">@ Tag someone</option>${team.filter((u) => u !== D.me).map((u) => `<option value="${esc(u)}">${esc(name(u))}</option>`).join("")}</select><button class="bt cy" data-x="post">Post</button></div></div></section>
-    <section aria-label="Activity"><h3>Activity <span>started ${day(x.createdAtISO.slice(0, 10))}, ${PRI[x.priority][0].slice(2).toLowerCase()} priority</span></h3>${[...x.activity].reverse().slice(0, 12).map((a) => `<div class="fd"><i aria-hidden="true">${esc(a.icon)}</i><span>${esc(a.text)}</span><small>${ago(a.atISO)}</small></div>`).join("")}</section></div></article>`;
+  const o = { edit, team, show: (k) => tf === "all" || (tf === "mine" ? k.assigneeUid === D.me : tf === "open" ? !k.done : k.done) };
+  const f = (l, v, tag = "div") => `<${tag} class="pt-f"><span>${l}</span>${v}</${tag}>`;
+  return `<article class="pt-g pt-dt" aria-label="${esc(x.title)}">${x.cover ? `<img class="pt-cv" src="${esc(x.cover)}" alt="">` : ""}<div class="pt-top"><button class="pt-b pt-back" data-x="tolist">↑ All projects</button><div class="pt-row"><h2 class="pt-ov">${esc(x.title)}</h2>${owner ? `<select data-x="set" data-k="status" aria-label="Status" style="border-color:${STAT[x.status][1]};color:${STAT[x.status][2]}">${opt(GROUPS.map((k) => [k, STAT[k][0]]), x.status)}</select>` : st(x.status)}</div>
+      ${n !== null ? `<span class="${n < 0 ? "late" : "gd"}">${n < 0 ? `⚠ Deadline was ${day(x.deadline)}, ${-n} day${n === -1 ? "" : "s"} late` : `Due ${day(x.deadline)} (${n === 0 ? "today" : `${n} day${n === 1 ? "" : "s"}`})`}</span>` : ""}
+      <p class="pt-desc pt-ov">${x.description ? esc(x.description) : '<span class="mut">No description yet.</span>'}</p>
+      <div class="pt-row">${owner ? '<button class="pt-b" data-x="edit">Edit</button><label class="pt-b">Change cover<input type="file" class="pt-sr" accept="image/*" data-up="cover"></label><button class="pt-b red" data-x="delproj">Delete</button>' : '<button class="pt-b" data-x="leave">Leave project</button>'}</div>
+      <div class="pt-tabs" role="group" aria-label="Parts of the project">${[["tasks", "Tasks"], ["pics", `Pictures ${x.images.length || ""}`], ["talk", `Discussion ${x.comments.length || ""}`], ["links", `Links ${(x.links ?? []).length || ""}`], ["log", "Activity"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-tab="${k}" aria-pressed="${tab === k}">${svg(UI[k], 18)}${l}</button>`).join("")}</div></div>${tabHtml(x, o)}</article>
+    <div class="pt-sd"><section class="pt-g" aria-label="Project information">${h3(UI.info, "Project information")}${f("Owner", `<span class="pt-ov">${esc(name(x.ownerUid))}</span>`)}
+      ${owner ? f("Type", `<select data-x="set" data-k="category">${opt([...new Set([...(D.categories.includes(x.category) ? [] : [x.category]), ...D.categories])].map((c) => [c, c]), x.category)}</select>`, "label") + f("Priority", `<select data-x="set" data-k="priority" ${x.priority === "high" ? 'style="border-color:#f0555a"' : ""}>${opt(PRIS, x.priority)}</select>`, "label")
+        + f("Due date", `<input type="date" data-late="deadline" value="${esc(x.deadline)}">`, "label") + f("Who sees it", `<select data-x="set" data-k="privacy">${opt([["invite", "People you invite"], ["private", "Only you"]], x.privacy)}</select>`, "label") + (MODS.includes(x.category) || x.cls ? f("Class name", `<input data-late="cls" maxlength="60" placeholder="Optional" value="${esc(x.cls ?? "")}">`, "label") : "")
+        : f("Type", `<span>${esc(x.category)}</span>`) + f("Priority", `<span>${PRIS.find(([k]) => k === x.priority)?.[1] ?? ""}</span>`) + f("Due date", `<span>${x.deadline ? day(x.deadline) : "No date"}</span>`) + (x.cls ? f("Class name", `<span class="pt-ov">${esc(x.cls)}</span>`) : "")}</section>
+      ${D.road ? roadHtml(x, edit) : ""}
+      <section class="pt-g" aria-label="Notes">${h3(UI.notes, "Notes")}${edit ? `<textarea data-d="notes" rows="4" maxlength="5000" aria-label="Project notes" placeholder="Write notes for the team">${esc(dr.notes ?? notes)}</textarea><div class="pt-row" data-dirty ${dr.notes !== null && dr.notes !== notes ? "" : "hidden"}><button class="pt-b full" data-x="savenotes">Save notes</button><button class="pt-b" data-x="undonotes">Undo</button><span class="gd">Not saved yet</span></div>` : `<p class="pt-desc pt-ov">${notes ? esc(notes) : '<span class="mut">No notes yet</span>'}</p>`}</section>
+      <section class="pt-g" aria-label="People"><div class="pt-row">${h3(UI.team, "People", 'style="flex:1"')}${owner ? '<button class="pt-b go" data-x="invite">＋ Invite</button>' : ""}</div>${[{ uid: x.ownerUid, role: "owner", status: "active" }, ...x.members].map((m) => { const r = m.status === "pending" ? "pending" : m.role, mine = x.tasks.filter((k) => k.assigneeUid === m.uid);
+        return `<div class="pt-pp">${av(m.uid, 34)}<div>${esc(name(m.uid))}<small>${m.status === "pending" ? (owner ? inviteText(m) : "Invited, no answer yet") : r === "viewer" ? `${joined(m)}Reads and comments` : `${joined(m)}${mine.length} task${mine.length === 1 ? "" : "s"}, ${mine.filter((k) => k.done).length} done`}</small></div>
+          ${owner && m.status === "pending" ? inviteState(m, x.privacy === "private") : owner && m.uid !== x.ownerUid ? `<select data-x="role" data-u="${esc(m.uid)}" aria-label="Role for ${esc(name(m.uid))}">${opt([["editor", "Editor"], ["viewer", "Viewer"], ["owner", "Make owner"], ["remove", "Remove"]], m.role)}</select>` : `<span style="color:${ROLE[r]}">${cap(r)}</span>`}</div>`; }).join("")}</section></div>`;
 }
 
-const keyOf = (el) => [el.id, el.name || "", ...["x", "id", "t", "u", "c", "d", "f", "tf", "v", "open", "up"].map((k) => el.dataset[k] || ""), el.getAttribute("href") || ""].join("|");
+const keyOf = (el) => [el.id, ...["x", "id", "t", "u", "c", "d", "e", "f", "k", "ty", "st", "v", "tab", "late", "open", "up"].map((k) => el.dataset[k] || ""), el.getAttribute("href") || ""].join("|");
+let down = 0; // when the mouse button went down: a redraw then would swap the button under it, and the click is lost
 function draw() {
   if (!root || !D) return;
-  // Keep the keyboard, the text cursor and an open picker's place where they were. Text in boxes comes from drafts.
-  const f = document.activeElement, k = root.contains(f) && f !== root ? keyOf(f) : null, at = k && "selectionStart" in f ? [f.selectionStart, f.selectionEnd] : null, c = cur(), any = found().length;
+  if (Date.now() - down < 700) return void setTimeout(draw, 60);
+  // Keep the keyboard, the text cursor and the text of a half-changed box where they were. Other text comes from drafts.
+  const f = document.activeElement, k = root.contains(f) && f !== root ? keyOf(f) : null, at = k && "selectionStart" in f ? [f.selectionStart, f.selectionEnd] : null, half = k && f.dataset.late ? f.value : null, l = found(), c = cur(), top = root.querySelector(".pt-nav")?.scrollTop ?? 0;
+  if (c && shown && c.id !== shown) { ed = add = ""; E = null; tab = "tasks"; tf = "all"; }
   shown = c?.id ?? null; open ??= shown; // a refresh never swaps the project you are looking at
-  root.innerHTML = `<div class="tp"><div class="h1">PROJECT TRACKER</div>${[["list", "List + details"], ["board", "Board"]].map(([v, l]) => `<button class="bt ${view === v ? "on" : ""}" data-v="${v}" aria-pressed="${view === v}">${l}</button>`).join("")}<button class="bt gd" data-x="new">＋ New project</button></div>
-    ${needs()}<div class="flt"><label>Find a project<input class="fld" id="pjQ" value="${esc(q)}"></label>${[["all", "All"], ["mine", "Mine"], ["invited", "Shared with me"]].map(([v, l]) => `<button class="ch ${filter === v ? "on" : ""}" data-f="${v}" aria-pressed="${filter === v}">${l}</button>`).join("")}</div>
-    ${any ? "" : `<p class="no bx">${live().length ? "No project matches. Clear the search or pick All." : "No projects yet. Press ＋ New project."}</p>`}
-    ${view === "board" ? (any ? boardHtml() : "") : `<div class="sp2">${any ? listHtml(c) : ""}${c ? detail(c) : ""}</div>`}`;
-  if (k) { const el = [...root.querySelectorAll("button,input,select,textarea,a")].find((b) => keyOf(b) === k); if (el) { el.focus({ preventScroll: true }); if (at && at[0] !== null) try { el.setSelectionRange(at[0], at[1]); } catch { /* not a text box */ } } }
+  root.innerHTML = `<div class="pt ${own ? "" : "nomenu"}">${menu()}<div class="pt-main" role="region" aria-label="Project Tracker"><header class="pt-head"><div><h1>PROJECT <span>TRACKER</span></h1><svg viewBox="0 0 48 24" width="48" height="24" aria-hidden="true"><path d="M0 24L14 0h10L10 24zM20 24L34 0h10L30 24z" fill="currentColor"></path></svg>${D.road ? '<button class="pt-road" data-x="road"><span>DEVELOPMENT ROADMAP →</span></button>' : ""}<span class="sp"></span>
+      <button class="pt-b pt-mm" data-x="main">← Main menu</button>${own ? "" : '<button class="pt-b pt-pm" data-x="own">☰ Project menu</button>'}<button class="pt-b gold" data-x="new">＋ New project</button></div></header>
+    ${needs()}${filters()}${l.length ? (view === "list" ? tableHtml(l) : view === "board" ? boardHtml(l) : `<div class="pt-cols">${sideHtml(l, c)}${detail(c)}</div>`) : `<div class="pt-g pt-no">${live().length ? 'No project here. <button class="pt-lk" data-x="clear">Show all projects</button>' : "No projects yet. Press ＋ New project."}</div>`}</div></div>`;
+  root.querySelector(".pt-nav").scrollTop = top;
+  if (k) { const el = [...root.querySelectorAll("button,input,select,textarea,a")].find((b) => keyOf(b) === k && b.getClientRects().length); if (el) { if (half !== null) el.value = half; el.focus({ preventScroll: true }); if (at && at[0] !== null) try { el.setSelectionRange(at[0], at[1]); } catch { /* not a text box */ } } }
 }
-function setView(v) { view = v; try { localStorage.setItem("pj:view", v); } catch { /* storage off */ } }
-function go(id) { want = null; open = id; if (!found().some((p) => p.id === id)) { q = ""; filter = "all"; } tf = "all"; setView("list"); draw(); root.querySelector(".dt")?.scrollIntoView({ block: "nearest" }); }
+function setView(v) { view = v; keep("pj:view4", v); }
+function go(id) { want = null; open = id; if (!found().some((p) => p.id === id)) clear(); setView("details"); draw(); root.querySelector(".pt-dt")?.scrollIntoView({ block: "nearest" }); }
 
 /* ───────── pop-ups (project form + invite) ───────── */
 function modal(title, body, foot, onBind) {
@@ -178,15 +240,15 @@ function modal(title, body, foot, onBind) {
   ov.querySelector("input:not([type=file]),textarea")?.focus();
 }
 
-function projForm(p) {
-  const v = { title: p?.title || "", description: p?.description || "", category: p?.category || "Operations", priority: p?.priority || "med", status: p?.status || "planning", deadline: p?.deadline || "", privacy: p?.privacy || "invite", cover: p?.cover || "" };
-  const sel = (k, opts) => `<select class="fld" data-k="${k}">${opts.map(([val, l]) => `<option value="${val}" ${v[k] === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+function projForm(p, type) {
+  const v = { title: p?.title || "", description: p?.description || "", category: p?.category || type || "Other", priority: p?.priority || "med", status: p?.status || "planning", deadline: p?.deadline || "", privacy: p?.privacy || "invite", cover: p?.cover || "" };
+  const sel = (k, opts) => `<select class="fld" data-k="${k}">${opts.map(([val, l]) => `<option value="${val}" ${esc(v[k]) === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   modal(p ? "✎ EDIT PROJECT" : "＋ NEW PROJECT", `
     <label class="lbl">COVER IMAGE</label><label class="pj-cv" style="${v.cover ? `background:url('${esc(v.cover)}') center/cover` : ""}"><span>${v.cover ? "📷 CHANGE" : "📷 ADD A COVER (OPTIONAL)"}</span><input type="file" accept="image/*" hidden data-k="coverfile"></label>
     <label class="lbl" for="pjT">NAME</label><input class="fld" id="pjT" data-k="title" maxlength="80" value="${esc(v.title)}">
     <label class="lbl" for="pjD">DESCRIPTION</label><textarea class="fld" id="pjD" data-k="description" rows="5" maxlength="5000">${esc(v.description)}</textarea>
-    <div class="g2"><div><label class="lbl">CATEGORY</label>${sel("category", D.categories.map((c) => [c, c]))}</div><div><label class="lbl">DEADLINE (OPTIONAL)</label><input class="fld" type="date" data-k="deadline" value="${esc(v.deadline)}"></div>
-      <div><label class="lbl">STATUS</label>${sel("status", Object.entries(STAT).map(([k, [l]]) => [k, l]))}</div><div><label class="lbl">PRIORITY</label>${sel("priority", Object.entries(PRI).map(([k, [l]]) => [k, l]))}</div></div>
+    <div class="g2"><div><label class="lbl">TYPE</label>${sel("category", [...new Set([...(p ? [p.category] : []), ...D.categories])].map((c) => [esc(c), esc(c)]))}</div><div><label class="lbl">DEADLINE (OPTIONAL)</label><input class="fld" type="date" data-k="deadline" value="${esc(v.deadline)}"></div>
+      <div><label class="lbl">STATUS</label>${sel("status", Object.entries(STAT).map(([k, [l]]) => [k, l.toUpperCase()]))}</div><div><label class="lbl">PRIORITY</label>${sel("priority", Object.entries(PRI).map(([k, [l]]) => [k, l]))}</div></div>
     <label class="lbl">WHO CAN SEE IT</label><div class="g2" role="radiogroup">${[["private", "🔒 PRIVATE", "Only you"], ["invite", "👥 INVITE ONLY", "You + people you invite"]].map(([k, l, s]) =>
       `<button type="button" class="pv-o ${v.privacy === k ? "on" : ""}" role="radio" aria-checked="${v.privacy === k}" data-pv="${k}"><b>${l}</b><small>${s}</small></button>`).join("")}</div>`,
     `<button class="b" data-m="close">CANCEL</button><button class="b cy" data-m="save">${p ? "SAVE" : "CREATE PROJECT"}</button>`,
@@ -249,112 +311,243 @@ async function addImages(files, p) {
 }
 
 /* ───────── events ───────── */
+/** Save the open ⋯ box of a task. One save, so one alert. */
+async function saveEdit(p) {
+  const e = E;
+  if (!e || !Object.keys(e.patch).length) return;
+  if ("title" in e.patch && !e.patch.title.trim()) return notify("GIVE THE TASK A NAME", 1);
+  const r = await run({ action: "task.update", id: p.id, taskId: e.id, patch: e.patch }, true);
+  if (r) { ed = ""; E = null; draw(); }
+}
+/** Swap a task with the one above (-1) or below (1) it. */
+function move(p, k, by) {
+  const same = p.tasks.filter((c) => c.parent === k.parent), other = same[same.indexOf(k) + by];
+  if (other) run({ action: "task.reorder", id: p.id, order: p.tasks.map((c) => (c.id === k.id ? other.id : c.id === other.id ? k.id : c.id)) }, true);
+}
 function bind() {
+  root.addEventListener("pointerdown", () => { down = Date.now(); });
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { down = 0; });
   root.addEventListener("click", async (e) => {
-    const el = e.target.closest("[data-x],[data-open],[data-f],[data-tf],[data-v]");
-    if (!el) return;
-    if (el.dataset.open) return go(el.dataset.open);
-    if (el.dataset.v) { setView(el.dataset.v); return draw(); }
-    if (el.dataset.f) { filter = el.dataset.f; draw(); return; }
-    if (el.dataset.tf) { tf = el.dataset.tf; draw(); return; }
-    const x = el.dataset.x, p = cur();
-    if (x === "new") return projForm(null);
+    const el = e.target.closest("[data-x],[data-open],[data-f],[data-ty],[data-st],[data-v],[data-tab]");
+    if (!el || el.tagName === "SELECT") return;
+    const s = el.dataset;
+    if (s.open) return go(s.open);
+    if (s.v) { setView(s.v); return draw(); }
+    if (s.f) { scope = s.f; type = ""; return draw(); }
+    if (s.ty) { type = type === s.ty ? "" : s.ty; scope = "all"; stat = "all"; return draw(); }
+    if (s.st) { stat = s.st; return draw(); }
+    if (s.tab) { tab = s.tab; return draw(); }
+    const x = s.x, p = cur(), k = p?.tasks.find((t) => t.id === s.t);
+    if (x === "main" || x === "own") { own = x === "own"; keep("pj:menu", own ? "own" : "main"); return draw(); }
+    if (x === "tolist") { root.querySelector(".pt-ls").scrollIntoView(); return void root.querySelector(".pt-ls .o.on").focus({ preventScroll: true }); }
+    if (x === "clear") { clear(); return draw(); }
+    if (x === "new") return projForm(null, D.categories.includes(type) ? type : "");
     if (x === "moretasks") { allTasks = true; return draw(); }
-    if (x === "road") { window.showPanel?.("panel-roadmap"); if (el.dataset.id) window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "point", id: el.dataset.id } })); return; }
+    if (x === "road") { window.showPanel?.("panel-roadmap"); if (s.id) window.dispatchEvent(new CustomEvent("ws:open", { detail: { kind: "point", id: s.id } })); return; }
+    if (x === "sub") { add = add === s.t ? "" : s.t; draft(p.id).sub = ""; draw(); return void root.querySelector('[data-d="sub"]')?.focus(); }
+    if (x === "nosub") { add = ""; return draw(); }
+    if (x === "more") { ed = ed === s.t ? "" : s.t; E = ed ? { id: ed, patch: {} } : null; return draw(); }
+    if (x === "undonotes") { draft(p.id).notes = null; return draw(); }
     if (busy) return;
     if (x === "accept" || x === "decline") {
-      const r = await run({ action: "respond", id: el.dataset.id, accept: x === "accept", ...(el.dataset.at ? { inviteAt: el.dataset.at } : {}) });
+      const r = await run({ action: "respond", id: s.id, accept: x === "accept", ...(s.at ? { inviteAt: s.at } : {}) });
       window.dispatchEvent(new CustomEvent("ws:counts"));
-      if (r && x === "accept") go(el.dataset.id);
+      if (r && x === "accept") go(s.id);
       return;
     }
+    if (x === "star") return run({ action: "star", id: s.id, on: el.getAttribute("aria-pressed") !== "true" }, true);
     if (!p) return;
     if (x === "edit") return projForm(p);
     if (x === "invite") return inviteBox(p);
-    if (x === "tick") { const k = p.tasks.find((t) => t.id === el.dataset.t); return run({ action: "task.update", id: p.id, taskId: k.id, patch: { done: !k.done } }, true); }
-    if (x === "deltask") { const k = p.tasks.find((t) => t.id === el.dataset.t), kids = p.tasks.filter((c) => c.parent === k.id).length;
+    if (x === "tick") return run({ action: "task.update", id: p.id, taskId: k.id, patch: { done: !k.done } }, true);
+    if (x === "up" || x === "down") return move(p, k, x === "up" ? -1 : 1);
+    if (x === "deltask") { const kids = p.tasks.filter((c) => c.parent === k.id).length;
       if (await ask({ kind: "danger", title: "DELETE TASK?", item: k.title, body: kids ? `Its ${kids} sub-task(s) are deleted too.` : "", go: "🗑 DELETE" })) run({ action: "task.delete", id: p.id, taskId: k.id }, true); return; }
-    if (x === "delimg") { if (await ask({ kind: "danger", title: "REMOVE IMAGE?", body: "It is removed from this project.", go: "🗑 REMOVE" })) run({ action: "image.remove", id: p.id, url: el.dataset.u }, true); return; }
-    if (x === "setcover") return run({ action: "update", id: p.id, cover: el.dataset.u });
-    if (x === "delcm") return run({ action: "comment.delete", id: p.id, commentId: el.dataset.c }, true);
+    if (x === "delimg") { if (await ask({ kind: "danger", title: "REMOVE IMAGE?", body: "It is removed from this project.", go: "🗑 REMOVE" })) run({ action: "image.remove", id: p.id, url: s.u }, true); return; }
+    if (x === "dellink") { const l = p.links.find((y) => y.id === s.id); if (await ask({ kind: "danger", title: "REMOVE LINK?", item: l.name || l.url, go: "🗑 REMOVE" })) run({ action: "link.remove", id: p.id, linkId: s.id }, true); return; }
+    if (x === "setcover") return run({ action: "update", id: p.id, cover: s.u });
+    if (x === "delcm") return run({ action: "comment.delete", id: p.id, commentId: s.c }, true);
     if (x === "post") { const dr = draft(p.id), sent = dr.cm; if (!sent.trim()) return;
       const r = await run({ action: "comment", id: p.id, text: sent, mentions: dr.tags.filter((u) => sent.includes("@" + name(u))) }, true); if (r && dr.cm === sent) { dr.cm = ""; dr.tags = []; draw(); } return; }
-    if (x === "remind") return run({ action: "invite.remind", id: p.id, uid: el.dataset.u, inviteAt: el.dataset.at });
+    if (x === "savenotes") { const dr = draft(p.id), sent = dr.notes; if (sent === null) return;
+      const r = await run({ action: "notes", id: p.id, notes: sent, was: dr.was }, true); if (r) { if (dr.notes === sent) dr.notes = null; else dr.was = sent; draw(); } return; }
+    if (x === "flip") {
+      const r = p.road, api = "/api/terminal/roadmap";
+      if (!r) return run({ action: "create", mustLink: true, title: p.title, from: { title: p.title, stage: TO_STAGE[p.status], when: p.deadline ? new Date(`${p.deadline}T12:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "", list: "staff", bullets: [], images: [], proj: p.id } }, false, api);
+      if (await ask({ kind: "danger", title: "DELETE FROM THE ROADMAP?", item: r.title, body: "The point and its pictures go from the roadmap. This project stays. Posts already in Discord stay.", go: "🗑 DELETE" })) run({ action: "delete", id: r.id, version: r.version }, false, api);
+      return;
+    }
+    if (x === "remind") return run({ action: "invite.remind", id: p.id, uid: s.u, inviteAt: s.at });
     if (x === "cancelinv") {
-      const u = el.dataset.u, inviteAt = el.dataset.at;
+      const u = s.u, inviteAt = s.at;
       if (await ask({ kind: "warn", title: "CANCEL THE INVITE?", item: name(u), body: `They can no longer join ${p.title} with this invite.`, go: "CANCEL INVITE" })) run({ action: "invite.cancel", id: p.id, uid: u, inviteAt });
       return;
     }
-    if (x === "delproj") { if (await ask({ kind: "danger", title: "DELETE PROJECT?", item: p.title, body: "All tasks, images and comments are removed. This can't be undone.", go: "DELETE PROJECT" })) { const r = await run({ action: "delete", id: p.id }); if (r) { drafts.delete(p.id); open = null; draw(); } } return; }
+    if (x === "delproj") { if (await ask({ kind: "danger", title: "DELETE PROJECT?", item: p.title, body: "All tasks, images, notes and comments are removed. This can't be undone.", go: "DELETE PROJECT" })) { const r = await run({ action: "delete", id: p.id }); if (r) { drafts.delete(p.id); open = null; draw(); } } return; }
     if (x === "leave") { if (await ask({ kind: "warn", title: "LEAVE PROJECT?", item: p.title, body: "Your tasks become unassigned.", go: "➖ LEAVE" })) { const r = await run({ action: "leave", id: p.id }); if (r) { open = null; draw(); } } return; }
   });
   root.addEventListener("change", async (e) => {
-    const p = cur(), el = e.target;
-    if (el.id === "pjQ") return;
-    if (el.dataset.up && p && el.files?.length) {
+    const p = cur(), el = e.target, x = el.dataset.x, v = el.value;
+    if (x === "scope") { scope = v; type = ""; return draw(); }
+    if (x === "type") { type = v; scope = "all"; return draw(); }
+    if (x === "tf") { tf = v; return draw(); }
+    if (!p) return;
+    if (el.dataset.up && el.files?.length) {
       if (el.dataset.up === "cover") { try { notify("⇪ UPLOADING COVER"); const u = (await uploadImage(el.files[0], "505th_projects")).secure_url; run({ action: "update", id: p.id, cover: u }); } catch (err) { notify("UPLOAD FAILED: " + err.message, 1); } }
       else addImages(el.files, p);
       el.value = ""; return;
     }
-    if (!p) return;
-    if (el.dataset.x === "assign") return run({ action: "task.update", id: p.id, taskId: el.dataset.t, patch: { assigneeUid: el.value } }, true);
-    if (el.dataset.x === "tag" && el.value) { const u = el.value, dr = draft(p.id); dr.tags = [...new Set([...dr.tags, u])]; dr.cm += `${dr.cm && !dr.cm.endsWith(" ") ? " " : ""}@${name(u)} `; draw(); const c = root.querySelector('[data-d="cm"]'); c.focus(); c.setSelectionRange(dr.cm.length, dr.cm.length); return; }
-    if (el.dataset.x === "role") {
-      const u = el.dataset.u, v = el.value;
+    if (x === "set") {
+      if (el.dataset.k === "privacy" && v === "private" && p.members.length && !(await ask({ kind: "warn", title: "MAKE IT PRIVATE?", body: "The team keep their place, but they can't see the project while it is private.", go: "MAKE PRIVATE" }))) return draw();
+      return run({ action: "update", id: p.id, [el.dataset.k]: v }, true);
+    }
+    if (x === "tag" && v) { const dr = draft(p.id); dr.tags = [...new Set([...dr.tags, v])]; dr.cm += `${dr.cm && !dr.cm.endsWith(" ") ? " " : ""}@${name(v)} `; draw(); const c = root.querySelector('[data-d="cm"]'); c.focus(); c.setSelectionRange(dr.cm.length, dr.cm.length); return; }
+    if (x === "role") {
+      const u = el.dataset.u;
       if (v === "remove") { if (await ask({ kind: "danger", title: `REMOVE ${name(u).toUpperCase()}?`, body: `They lose access to ${p.title}. Their tasks become unassigned.`, go: "✕ REMOVE" })) run({ action: "member", id: p.id, uid: u, remove: true }); else draw(); }
       else if (v === "owner") { if (await ask({ kind: "warn", title: "HAND OVER OWNERSHIP?", body: `${name(u)} becomes the owner of ${p.title}. You become an editor.`, go: "★ HAND OVER" })) run({ action: "transfer", id: p.id, uid: u }); else draw(); }
       else run({ action: "member", id: p.id, uid: u, role: v });
     }
   });
   root.addEventListener("input", (e) => {
-    if (e.target.id === "pjQ") { q = e.target.value; return draw(); }
-    const p = cur(); if (p && e.target.dataset.d) draft(p.id)[e.target.dataset.d] = e.target.value;
+    const el = e.target, p = cur();
+    if (el.id === "pjQ") { q = el.value; return draw(); }
+    if (!p) return;
+    if (el.dataset.e && E) { // the ⋯ box of a task
+      const k = p.tasks.find((t) => t.id === E.id); if (!k) return;
+      if (el.value === k[el.dataset.e]) delete E.patch[el.dataset.e]; else E.patch[el.dataset.e] = el.value;
+      root.querySelector('[data-x="saveedit"]').disabled = !Object.keys(E.patch).length;
+    }
+    if (!el.dataset.d) return;
+    const dr = draft(p.id);
+    if (el.dataset.d === "notes") { if (dr.notes === null) dr.was = p.notes ?? ""; root.querySelector("[data-dirty]").hidden = el.value === (p.notes ?? ""); }
+    dr[el.dataset.d] = el.value;
   });
   root.addEventListener("submit", async (e) => {
-    const f = e.target.closest('[data-form="task"]'), p = cur();
+    const f = e.target.closest("[data-form]"), p = cur();
     if (!f) return;
     e.preventDefault();
     if (!p || busy) return;
-    const dr = draft(p.id), sent = dr.title;
+    const dr = draft(p.id), kind = f.dataset.form;
+    if (kind === "edit") return saveEdit(p);
+    const key = { task: "title", sub: "sub", link: "url" }[kind], sent = dr[key];
     if (!sent.trim()) return;
-    const r = await run({ action: "task.add", id: p.id, title: sent, assigneeUid: dr.assigneeUid, due: dr.due, parent: p.tasks.some((k) => k.id === dr.parent && !k.parent) ? dr.parent : null }, true);
-    if (r && dr.title === sent) { dr.title = ""; draw(); }
+    const r = await run(kind === "link" ? { action: "link.add", id: p.id, url: sent, name: dr.urlName } : { action: "task.add", id: p.id, title: sent, ...(kind === "sub" ? { parent: add } : {}) }, true);
+    if (r && dr[key] === sent) { dr[key] = ""; if (kind === "link") dr.urlName = ""; draw(); }
   });
-  root.addEventListener("focusout", () => { if (missed) { missed = false; setTimeout(() => load(true).catch(() => {}), 150); } }); // the refresh that waited
+  // A date or class name saves when you leave the box or press Enter (not while you are still typing the year).
+  const late = (el) => { const p = cur(), k = el.dataset?.late; if (p && k && el.value.trim() !== (p[k] ?? "")) run({ action: "update", id: p.id, [k]: el.value.trim() }, true, API, true); };
+  root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset?.late) e.target.blur(); });
+  root.addEventListener("focusout", (e) => { late(e.target); if (missed) { missed = false; setTimeout(() => load(true).catch(() => {}), 150); } }); // + the refresh that waited
   root.addEventListener("dragover", (e) => { if (e.target.closest('[data-drop="1"]')) e.preventDefault(); });
   root.addEventListener("drop", (e) => { const g = e.target.closest('[data-drop="1"]'), p = cur(); if (!g || !p) return; e.preventDefault(); addImages(e.dataTransfer.files, p); });
 }
 
+/* Same rules as the Hub (pages/projects.css). */
 const CSS = `
-#${ROOT}{font-size:14px}#${ROOT} .fld{min-height:42px;padding:7px 12px;background:#070a0f;border:1px solid rgba(0,217,255,.3);font:inherit;font-size:13.5px;color:#fff}.pj-ov .fld{background:#070a0f;border:1px solid var(--l2);padding:7px 10px;font:inherit;font-size:13px;color:#d6dde6}#${ROOT} input[type=date]{color-scheme:dark}#${ROOT} textarea.fld{resize:vertical}
-#${ROOT} button{font:inherit;cursor:pointer}#${ROOT} button:disabled{opacity:.45;cursor:default}#${ROOT} :focus-visible,#${ROOT} .fl:focus-within,#${ROOT} .upl:focus-within{outline:2px solid #f59e0b;outline-offset:2px}#${ROOT} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0}
-#${ROOT} .tp{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}#${ROOT} .tp .h1{border:0;padding:0;margin-right:auto}
-#${ROOT} .bt{position:relative;min-height:42px;padding:6px 16px;background:none;border:1px solid rgba(255,255,255,.2);color:#d6dde6;font-size:13.5px}#${ROOT} .bt:hover:not(:disabled){border-color:#00D9FF}#${ROOT} .bt.on{border-color:#00D9FF;background:rgba(0,217,255,.15);color:#fff}#${ROOT} .bt.cy{border-color:#00D9FF;background:rgba(0,217,255,.1);color:#00D9FF}#${ROOT} .bt.gd{border-color:#c9a227;background:rgba(201,162,39,.18);color:#f0d070}#${ROOT} .bt.red{border-color:rgba(255,77,77,.6);color:#ff4d4d}#${ROOT} .bt.am{border-color:rgba(245,158,11,.6);color:#f59e0b}#${ROOT} .bt.yes{border-color:#22e07a;background:#22e07a;color:#04150b;font-weight:700}#${ROOT} .fl{display:inline-flex;align-items:center;cursor:pointer}
-#${ROOT} .late{color:#ff6b6b!important}#${ROOT} .dim,.pj-ov .dim{color:#aebdcc}#${ROOT} small{font-size:12.5px;color:#aebdcc}#${ROOT} .no{margin:0;padding:12px;text-align:center;color:#aebdcc}#${ROOT} .no.bx{padding:30px;border:1px solid rgba(255,255,255,.1);background:var(--p)}
-#${ROOT} h2,#${ROOT} h3{margin:0;font-family:Rajdhani,sans-serif;font-weight:700}#${ROOT} h3{font-size:17px;color:#00D9FF;margin-bottom:6px}#${ROOT} h3 span{font-weight:400;color:#aebdcc}
-#${ROOT} .ny{display:flex;flex-direction:column;gap:10px;margin-bottom:16px;padding:14px 16px;border:1px solid rgba(245,158,11,.5);background:rgba(245,158,11,.05)}#${ROOT} .ny h2{font-size:16px;letter-spacing:2px;color:#f59e0b}
-#${ROOT} .inv{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px;border:1px solid rgba(0,217,255,.35);background:#0e151c}#${ROOT} .inv.hot{border-color:#f59e0b}#${ROOT} .inv>div{flex:1 1 300px;min-width:0;overflow-wrap:anywhere;color:#aeb9c4;font-size:13.5px}#${ROOT} .inv b{display:block;font:700 17px/1.2 Rajdhani,sans-serif;color:#fff}
-#${ROOT} .nt{display:flex;flex-wrap:wrap;gap:4px 24px}#${ROOT} .nt button{min-height:34px;padding:0;background:none;border:0;color:#d6dde6;text-align:left}#${ROOT} .nt button:hover{text-decoration:underline}#${ROOT} .nt b{font-weight:400}
-#${ROOT} .flt{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:16px}#${ROOT} .flt label{flex:1 1 220px;font-size:13px;color:#aebdcc}#${ROOT} .flt .fld{display:block;width:100%;margin-top:4px}
-#${ROOT} .ch{min-height:42px;padding:4px 14px;border:1px solid rgba(255,255,255,.15);background:none;color:#aebdcc;font-size:13px}#${ROOT} .ch.on{border-color:#00D9FF;color:#00D9FF}#${ROOT} .hh .ch{min-height:34px;padding:2px 12px;font-size:12.5px}
-#${ROOT} .sp2{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}#${ROOT} .ls{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:14px}#${ROOT} .ls>div{display:flex;flex-direction:column;gap:6px}#${ROOT} .gl{font-size:13px;letter-spacing:2px}
-#${ROOT} .li{display:flex;flex-direction:column;gap:7px;width:100%;padding:10px 13px;border:1px solid rgba(255,255,255,.12);background:var(--p);color:#d6dde6;text-align:left}#${ROOT} .li:hover,#${ROOT} .cd:hover{border-color:#00D9FF}#${ROOT} .li.on{border-color:#00D9FF;background:rgba(0,217,255,.12);box-shadow:inset 4px 0 0 #00D9FF}#${ROOT} .li b,#${ROOT} .cd b{min-width:0;font:700 17px/1.2 Rajdhani,sans-serif;color:#fff;overflow-wrap:anywhere}
-#${ROOT} .r1,#${ROOT} .r2{display:flex;justify-content:space-between;gap:10px;width:100%;font-size:13px}#${ROOT} .r2{color:#aebdcc}#${ROOT} .r2>:last-child{white-space:nowrap}#${ROOT} .nx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#${ROOT} .prog{display:block;width:100%;height:8px;background:#27343e}#${ROOT} .prog i{display:block;height:100%}
-#${ROOT} .bd{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:start}#${ROOT} .bd section{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid rgba(0,217,255,.18);background:var(--p)}#${ROOT} .bd h2{font-size:16px;letter-spacing:2px}#${ROOT} .cd{padding:0;border:1px solid rgba(255,255,255,.12);background:#0e151c;color:#d6dde6;text-align:left}#${ROOT} .cv{display:block;height:70px}#${ROOT} .in{display:flex;flex-direction:column;gap:7px;padding:12px}#${ROOT} .nx2{font-size:13px;color:#aebdcc;overflow-wrap:anywhere}
-#${ROOT} .av,.pj-ov .av{display:inline-grid;place-items:center;border-radius:50%;font-style:normal;font-weight:700;color:#000;flex-shrink:0}
-#${ROOT} .dt{flex:2 1 460px;min-width:0;border:1px solid rgba(0,217,255,.3);background:var(--p)}#${ROOT} .dt header{display:flex;flex-direction:column;gap:8px;padding:16px 20px;border-bottom:1px solid rgba(0,217,255,.18);background:#0c1a24;font-size:13.5px}#${ROOT} .mt{font-size:13px;color:#aeb9c4}#${ROOT} .mt b{font-weight:400}#${ROOT} .dt h2{font-size:26px;line-height:1.15;color:#fff;overflow-wrap:anywhere}#${ROOT} .desc{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;color:#d6dde6}#${ROOT} .ac{display:flex;flex-wrap:wrap;gap:8px}
-#${ROOT} .bdy{display:flex;flex-direction:column;gap:20px;padding:16px 20px}#${ROOT} .hh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}#${ROOT} .hh h3{margin:0 auto 0 0}
-#${ROOT} .tk{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:44px;margin-bottom:6px;padding:5px 12px;border:1px solid rgba(255,255,255,.08);background:#0e151c}#${ROOT} .tk:hover{border-color:rgba(0,217,255,.4)}#${ROOT} .tk.od{border-left:3px solid #ff6b6b;background:#1a1317}#${ROOT} .tk.kid{margin-left:28px}
-#${ROOT} .cb{margin:-8px;padding:8px;border:0;background:none}#${ROOT} .cb:disabled{opacity:1}#${ROOT} .cb i{display:grid;place-items:center;width:20px;height:20px;border:1px solid #00D9FF;font-style:normal;font-size:13px;color:#000}#${ROOT} .cb.y i{background:#22e07a;border-color:#22e07a}
-#${ROOT} .tt{flex:1;min-width:120px;overflow-wrap:anywhere;color:#fff}#${ROOT} .tt.dn{color:#aebdcc}#${ROOT} .due{font-size:12.5px;white-space:nowrap}#${ROOT} .asg{min-height:34px;max-width:150px;background:#0e151c;border:1px solid transparent;color:#aeb9c4;font:inherit;font-size:12.5px}#${ROOT} .asg:hover{border-color:rgba(0,217,255,.3)}#${ROOT} .del{min-height:30px;padding:0 6px;background:none;border:0;color:#aebdcc;font-size:12.5px}#${ROOT} .del:hover{color:#ff4d4d}
-#${ROOT} .add{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#${ROOT} .add .gr{flex:1;min-width:min(220px,100%)}#${ROOT} .add .all{width:100%}#${ROOT} form.add select{flex:1;min-width:130px;max-width:220px}#${ROOT} .tg{display:flex;flex-direction:column;gap:8px}
-#${ROOT} .two{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}#${ROOT} .tm{flex:1 1 270px;min-width:0}#${ROOT} .tm>.bt{margin-top:8px}#${ROOT} .rd{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid rgba(201,162,39,.5);overflow-wrap:anywhere}#${ROOT} .rd h3{margin:0;color:#e9c65a}#${ROOT} .rd button{min-height:38px;padding:0;background:none;border:0;color:#e9c65a;text-align:left}#${ROOT} .rd button:hover{text-decoration:underline}
-#${ROOT} .mem{display:flex;align-items:center;gap:10px;padding:6px 0}#${ROOT} .mem>div{flex:1;min-width:0;color:#fff;overflow-wrap:anywhere}#${ROOT} .mem small{display:block}#${ROOT} .mem.own{flex-wrap:wrap}#${ROOT} .rs{min-height:34px;padding:0 6px;border:1px solid;background:var(--p);font:inherit;font-size:12.5px}#${ROOT} .rb{font-size:13px}
-#${ROOT} .ivs{flex:1 0 100%!important}#${ROOT} .ivs .b{font-size:13px;letter-spacing:.5px;min-height:40px;padding:5px 12px}#${ROOT} .ivb{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}#${ROOT} .ivb span{font-size:12px;color:#aebdcc}#${ROOT} .ivb i{display:block;height:5px;margin-bottom:4px;background:rgba(255,255,255,.1)}#${ROOT} .ivb .on{color:#fff}#${ROOT} .ivb .on i{background:#00D9FF}#${ROOT} .b.cy,.pj-ov .b.cy{border-color:#00D9FF;color:#00D9FF;background:rgba(0,217,255,.1)}
-#${ROOT} .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}#${ROOT} figure{position:relative;margin:0;aspect-ratio:16/10;overflow:hidden;border:1px solid rgba(0,217,255,.2)}#${ROOT} figure img{display:block;width:100%;height:100%;object-fit:cover}#${ROOT} figcaption{position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:space-between;padding:0 6px;background:rgba(0,0,0,.75);font-size:12px}#${ROOT} figcaption button{min-height:30px;padding:0;background:none;border:0;color:#fff}#${ROOT} .cy{color:#00D9FF}
-#${ROOT} .upl{position:relative;display:grid;place-items:center;aspect-ratio:16/10;border:2px dashed rgba(0,217,255,.4);color:#00D9FF;font-size:13px;text-align:center;cursor:pointer}
-#${ROOT} .cm{display:flex;gap:10px;margin-bottom:10px}#${ROOT} .cb2{flex:1;min-width:0;padding:8px 12px;border:1px solid rgba(255,255,255,.08);background:#0e151c;overflow-wrap:anywhere}#${ROOT} .ct{display:flex;align-items:baseline;gap:8px}#${ROOT} .ct b{font-weight:400;color:#00D9FF}#${ROOT} .ct small{flex:1}
-#${ROOT} .fd{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px;color:#aeb9c4}#${ROOT} .fd i{width:20px;font-style:normal;text-align:center}#${ROOT} .fd span{flex:1;min-width:0;overflow-wrap:anywhere}#${ROOT} .fd small{white-space:nowrap}
+@font-face { font-family: "PT Oxanium"; font-weight: 700; font-display: swap; src: url("/terminal-panels/fonts/oxanium-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "PT Oxanium"; font-weight: 800; font-display: swap; src: url("/terminal-panels/fonts/oxanium-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "PT Rajdhani"; font-weight: 500; font-display: swap; src: url("/terminal-panels/fonts/rajdhani-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "PT Rajdhani"; font-weight: 600; font-display: swap; src: url("/terminal-panels/fonts/rajdhani-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "PT Rajdhani"; font-weight: 700; font-display: swap; src: url("/terminal-panels/fonts/rajdhani-latin-700-normal.woff2") format("woff2"); }
+.pt { --c: var(--color-cyan, #00d9ff); --p: var(--color-panel, #0b0f15); --ln: rgb(var(--accent-rgb, 0 217 255) / .32); --ln2: rgb(var(--accent-rgb, 0 217 255) / .16); --soft: rgb(var(--accent-rgb, 0 217 255) / .12); --hd: "PT Oxanium", Rajdhani, "Segoe UI", sans-serif; --mut: #a9c2cf;
+  container-type: inline-size; display: flex; flex: 1; min-width: 0; min-height: 0; color: #d9e6ee; font: 600 15px/1.35 "PT Rajdhani", Rajdhani, "Segoe UI", sans-serif; }
+.pt *, .pt *::before { box-sizing: border-box; }
+.pt h1, .pt h2, .pt h3 { margin: 0; font-family: var(--hd); font-weight: 700; line-height: 1.2; color: #fff; }
+.pt h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; } .pt h3 svg { color: var(--c); }
+.pt svg { flex: none; } .pt p { margin: 0; } .pt small { font-size: 14px; color: var(--mut); }
+.pt button { cursor: pointer; text-align: left; } .pt button:disabled { opacity: .5; cursor: default; }
+.pt :focus-visible, .pt label:focus-within:has(.pt-sr) { outline: 2px solid #f5b82e; outline-offset: 2px; }
+.pt .pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+.pt input:not([type=file]), .pt select, .pt textarea { min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--ln); border-radius: 6px; background: #020a14; font: inherit; color: #fff; color-scheme: dark; }
+.pt textarea { width: 100%; resize: vertical; line-height: 1.4; } .pt ::placeholder { color: #8ba3b0; opacity: 1; }
+
+/* buttons */
+.pt .pt-b { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 5px 14px; border: 1px solid var(--ln); border-radius: 6px; background: transparent; font: inherit; color: #d9e6ee; cursor: pointer; }
+.pt .pt-b:hover:not(:disabled) { border-color: var(--c); color: #fff; }
+.pt .pt-b.go { border-color: var(--c); background: var(--soft); color: var(--c); } .pt .pt-b.full { border-color: var(--c); background: var(--c); color: #03101c; }
+.pt .pt-b.gold { border-color: #f5b82e; background: #2b2108; color: #ffd873; } .pt .pt-b.red { border-color: #a83a3f; color: #ff9a9a; } .pt .pt-b.yes { border-color: #5fe02a; background: #5fe02a; color: #04140a; }
+.pt .pt-b.sq { width: 40px; padding: 0; font-size: 18px; } .pt .pt-lk { min-height: 34px; padding: 0; border: 0; background: none; font: inherit; color: var(--c); } .pt .pt-lk:hover { text-decoration: underline; }
+.pt .late { color: #ff8a8a; } .pt .gd { color: #ffd873; } .pt .mut { color: var(--mut); }
+
+/* left menu */
+.pt-nav { flex: 0 0 214px; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px 20px; border-right: 1px solid var(--ln); background: rgb(2 10 18 / .75); }
+.pt-nav img { align-self: center; width: 116px; height: 116px; object-fit: contain; margin-bottom: 6px; }
+.pt-nav button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 3px 12px; border: 1px solid transparent; border-radius: 6px; background: none; font: inherit; color: #c5d8e2; }
+.pt-nav button:hover { color: #fff; background: var(--soft); } .pt-nav button.on { background: rgb(var(--accent-rgb, 0 217 255) / .22); color: #fff; }
+.pt-nav .t { min-height: 40px; font: 700 15px/20px var(--hd); color: #d9e6ee; } .pt-nav span.t { display: block; padding: 9px 12px; border: 1px solid var(--c); border-radius: 8px; background: var(--soft); color: #fff; }
+.pt-nav .s { padding-left: 26px; } .pt-nav .n { margin-left: auto; } .pt-nav h2 { margin-top: 8px; padding: 12px 12px 4px; border-top: 1px solid var(--ln2); font-size: 14px; color: var(--c); }
+
+/* top */
+.pt-main { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 0 20px 26px; }
+.pt-head { flex: none; margin: 0 -20px; padding-bottom: 2px; background: var(--c); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 330px) calc(100% - 16px), calc(100% - 346px) 100%, 0 100%); }
+.pt-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 20px 24px; background: linear-gradient(90deg, #06263a, #04121f 60%); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 331px) calc(100% - 16px), calc(100% - 347px) 100%, 0 100%); }
+.pt-head h1 { font-size: 30px; font-weight: 800; line-height: 1.1; text-shadow: 0 0 18px rgb(var(--accent-rgb, 0 217 255) / .45); } .pt-head h1 span { color: var(--c); } .pt-head svg { color: var(--c); } .pt-head .sp { flex: 1; }
+.pt .pt-road { padding: 2px; border: 0; background: #f5b82e; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); } .pt-road span { display: block; padding: 9px 26px; background: #1c1606; clip-path: polygon(13px 0, 100% 0, calc(100% - 13px) 100%, 0 100%); font: 700 14px/20px var(--hd); color: #ffd873; } .pt .pt-road:focus-visible span { background: #4a3a10; }
+.pt-main > * { flex: none; }
+.pt-ny { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 6px 14px; border: 1px solid #b98a1c; border-radius: 10px; background: #1c1606; } .pt-ny > h2 { font-size: 15px; color: #ffd873; padding-top: 3px; }
+.pt-inv { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; border-radius: 6px; } .pt-inv.hot { outline: 2px solid #f5b82e; outline-offset: 2px; } .pt-inv > div { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; color: #d5c59a; } .pt-inv b { color: #fff; }
+.pt-nt { display: flex; flex-wrap: wrap; gap: 0 24px; } .pt .pt-nt button { min-height: 32px; padding: 0; border: 0; background: none; font: inherit; color: #fff; } .pt .pt-nt button:hover { text-decoration: underline; }
+.pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .pt-bar input { flex: 1 1 150px; } .pt .pt-bar .pt-sel { display: none; }
+.pt .pt-chip { min-height: 42px; padding: 5px 12px; border: 1px solid var(--k); border-radius: 8px; background: #04121f; font: inherit; color: var(--i); } .pt .pt-chip.on { box-shadow: inset 0 0 0 1px var(--k); background: rgb(var(--accent-rgb, 0 217 255) / .2); color: #fff; }
+.pt-views { display: flex; } .pt .pt-views button { min-height: 42px; padding: 5px 15px; border: 1px solid var(--ln); background: #04121f; font: inherit; color: #fff; } .pt .pt-views .on { border-color: var(--c); background: rgb(var(--accent-rgb, 0 217 255) / .24); }
+.pt-no { padding: 34px 16px; text-align: center; color: var(--mut); }
+.pt-g { border: 1px solid var(--ln); border-radius: 10px; background: var(--p); }
+.pt-pr { display: block; flex: 1; height: 9px; overflow: hidden; border-radius: 5px; background: #163546; } .pt-pr i { display: block; height: 100%; }
+.pt-st { display: inline-block; min-width: 76px; padding: 0 6px; border: 1px solid var(--k); border-radius: 6px; font-size: 14px; line-height: 22px; text-align: center; white-space: nowrap; color: var(--i); }
+.pt-ov { overflow-wrap: anywhere; }
+
+/* list + details */
+.pt-cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+.pt-ls { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; }
+.pt-li { position: relative; display: flex; } .pt .pt-li > .o { flex: 1; min-width: 0; min-height: 62px; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 1px solid var(--ln2); border-radius: 8px; background: rgb(6 26 42 / .8); font: inherit; color: #d9e6ee; } .pt .pt-li > .o:hover { border-color: var(--c); }
+.pt .pt-li > .o.on { border-color: #f5b82e; box-shadow: inset 0 0 0 1px #f5b82e, 0 0 14px rgb(245 184 46 / .4); background: #1a1a10; } .pt-li .in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; } .pt-li .nm { padding-right: 24px; font-size: 16px; line-height: 1.15; color: #fff; } .pt-li .r { display: flex; align-items: center; gap: 8px; } .pt-li .pc { width: 38px; text-align: right; }
+.pt .pt-star { position: absolute; right: 2px; top: 0; width: 34px; height: 34px; padding: 0; border: 0; background: none; font-size: 18px; text-align: center; color: #8fb4c4; } .pt .pt-star.on { color: #f5b82e; }
+.pt-dt { flex: 3 1 500px; min-width: 0; overflow: hidden; } .pt-cv { display: block; width: 100%; max-height: 190px; object-fit: cover; }
+.pt-top { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 0; } .pt-top h2 { flex: 1 1 240px; font-size: 24px; } .pt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .pt-desc { white-space: pre-wrap; font-weight: 500; font-size: 16px; }
+.pt-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px -16px 0; padding: 0 12px; border-bottom: 1px solid var(--ln); } .pt .pt-tabs button { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 5px 12px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; color: #c5d8e2; } .pt .pt-tabs button:hover { color: #fff; } .pt .pt-tabs .on { border-color: var(--c); background: var(--soft); color: #fff; }
+.pt-tab { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; }
+
+/* tasks */
+.pt-tk { border: 1px solid var(--ln2); border-radius: 8px; background: rgb(6 26 42 / .8); } .pt-tk.use { border-color: var(--c); } .pt-tk.od { border-left: 3px solid #ff6b6b; background: #1d1218; }
+.pt-tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 3px 6px 3px 10px; } .pt .pt-ck { flex: 1 1 200px; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 11px; padding: 0; border: 0; background: none; font: inherit; color: #fff; } .pt .pt-ck:disabled { opacity: 1; }
+.pt-ck > i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #8fb4c4; border-radius: 4px; font-style: normal; font-size: 15px; line-height: 1; color: #04140a; } .pt-ck.y > i { border-color: #5fe02a; background: #5fe02a; } .pt-ck:hover:not(:disabled) > i { border-color: #fff; }
+.pt-ck > span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; font-size: 16px; line-height: 1.2; } .pt-ck.y .x { color: #c5d8e2; }
+.pt-kids { display: flex; flex-direction: column; margin: 0 6px 8px 20px; border-left: 2px solid var(--ln); } .pt-kid > .pt-tr { padding: 0 0 0 22px; position: relative; } .pt-kid > .pt-tr::before { content: ""; position: absolute; left: 0; top: 21px; width: 13px; height: 2px; background: var(--ln); } .pt-kid .pt-ck > i { width: 18px; height: 18px; font-size: 12px; } .pt-kid .pt-ck > span { font-size: 15px; } .pt-kid.od .x { color: #ff8a8a; }
+.pt-ed { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 0; padding: 9px 10px; border-top: 1px solid var(--ln2); } .pt-ed label { flex: 1 1 120px; display: flex; flex-direction: column; font-size: 14px; color: var(--mut); } .pt-ed label.w { flex-basis: 100%; }
+.pt-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; } .pt-add input { flex: 1 1 200px; } .pt-kids .pt-add { margin: 6px 0 2px 22px; }
+
+/* the other tabs */
+.pt-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; } .pt-gal figure { position: relative; margin: 0; aspect-ratio: 16/10; overflow: hidden; border: 1px solid var(--ln2); border-radius: 8px; } .pt-gal img { display: block; width: 100%; height: 100%; object-fit: cover; } .pt-gal figcaption { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: center; padding: 0 8px; background: rgb(0 0 0 / .78); } .pt .pt-gal figcaption .pt-lk { font-size: 14px; color: #fff; } .pt .pt-gal figcaption .late { color: #ff8a8a; }
+.pt-up { position: relative; display: grid; place-items: center; aspect-ratio: 16/10; border: 2px dashed var(--c); border-radius: 8px; text-align: center; color: var(--c); cursor: pointer; } .pt-up:hover { background: var(--soft); }
+.pt-cm { display: flex; gap: 10px; } .pt-cm > div { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--ln2); border-radius: 8px; background: rgb(6 26 42 / .8); overflow-wrap: anywhere; } .pt-cm .h { display: flex; align-items: baseline; gap: 8px; } .pt-cm .h b { color: var(--c); } .pt-cm .h small { flex: 1; } .pt-cm .tx { white-space: pre-wrap; font-weight: 500; font-size: 16px; }
+.pt-ln { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--ln2); border-radius: 8px; background: rgb(6 26 42 / .8); } .pt-ln a { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #fff; text-decoration: none; } .pt-ln a:hover { text-decoration: underline; } .pt-ln a small { display: block; }
+.pt-lg { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--ln2); } .pt-lg i { width: 22px; text-align: center; font-style: normal; } .pt-lg span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* right side */
+.pt-sd { flex: 1 1 290px; min-width: 0; display: flex; flex-direction: column; gap: 14px; } .pt-sd section { display: flex; flex-direction: column; gap: 8px; padding: 13px 14px; }
+.pt-f { display: flex; align-items: center; min-height: 28px; } .pt-f > span:first-child { flex: none; width: 92px; color: var(--mut); } .pt-f > :last-child { flex: 1; min-width: 0; color: #fff; }
+.pt-rd { border: 1px solid #b98a1c; border-radius: 10px; background: #141005; color: #d5c59a; } .pt-rd h3 { flex: 1; color: #ffd873; } .pt-rd h3 svg { color: #f5b82e; } .pt-rd .bx { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--ln); border-radius: 6px; background: #03101c; color: #d9e6ee; } .pt-rd .bx b { min-width: 0; overflow-wrap: anywhere; font-family: var(--hd); color: #fff; } .pt-rd .bx div { display: flex; justify-content: space-between; gap: 10px; } .pt .pt-rd .pt-lk { color: #ffd873; } .pt-rd .bx .pt-pr { flex: none; }
+.pt .pt-sw { width: 52px; height: 28px; padding: 3px; border: 0; border-radius: 14px; background: #4a5b66; } .pt-sw i { display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; } .pt .pt-sw[aria-checked=true] { background: #2f9e12; } .pt-sw[aria-checked=true] i { margin-left: 24px; }
+.pt-av { flex: none; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-weight: 700; color: #000; }
+.pt-pp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .pt-pp > div { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; color: #fff; } .pt-pp > div small { display: block; } .pt-pp > div.pt-iv { flex: 1 0 100%; }
+.pt-iv > div { display: flex; flex-wrap: wrap; gap: 6px; } .pt-iv .st { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 7px; font-size: 14px; color: var(--mut); } .pt-iv .st i { display: block; height: 5px; margin-bottom: 3px; background: #27404e; } .pt-iv .st .on { color: #fff; } .pt-iv .st .on i { background: var(--c); }
+
+/* list view + board */
+.pt-tw { overflow-x: auto; } .pt-tb { width: 100%; min-width: 760px; border-collapse: collapse; } .pt-tb th, .pt-tb td { padding: 9px 12px; border-bottom: 1px solid var(--ln2); text-align: left; font-weight: 600; } .pt-tb thead th { color: var(--c); } .pt-tb tbody tr:last-child > * { border-bottom: 0; } .pt-tb tbody tr:hover { background: var(--soft); } .pt .pt-tb .pt-lk { font-size: 16px; color: #fff; } .pt-tb .r { display: flex; align-items: center; gap: 10px; }
+.pt-bd { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; } .pt-bd section { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--k); border-radius: 10px; background: var(--p); } .pt-bd h2 { font-size: 16px; color: var(--i); }
+.pt .pt-cd { overflow: hidden; display: flex; flex-direction: column; padding: 0; border: 1px solid var(--ln); border-radius: 8px; background: rgb(6 26 42 / .8); font: inherit; color: #d9e6ee; } .pt .pt-cd:hover { border-color: var(--c); } .pt-cd img { display: block; width: 100%; height: 70px; object-fit: cover; } .pt-cd > span { width: 100%; display: flex; flex-direction: column; gap: 7px; padding: 11px; } .pt-cd b { font-size: 16px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; color: #fff; } .pt-cd .pt-pr { flex: none; width: 100%; } .pt-cd .r { display: flex; justify-content: space-between; gap: 8px; }
+
+/* the Tracker menu is closed, or the window is too small for it: its choices move to two drop-down lists */
+.pt .pt-mm { display: none; } .pt.nomenu .pt-nav { display: none; } .pt.nomenu .pt-bar .pt-sel { display: block; }
+.pt-back { align-self: flex-start; display: none; } @container (max-width: 830px) { .pt-back { display: inline-flex; } }
+@container (max-width: 900px) { .pt .pt-nav, .pt .pt-pm { display: none; } .pt .pt-bar .pt-sel { display: block; } .pt:not(.nomenu) .pt-mm { display: inline-flex; } }
+
+/* the website page: the panel scrolls, and the Tracker menu takes the place of the side menu */
+#panel-projects{margin:-24px;min-height:calc(100vh - 52px)}#${ROOT} .pt{min-height:calc(100vh - 52px)}#${ROOT} .pt-main{overflow:visible}#${ROOT} [hidden]{display:none}#${ROOT} .pt-ls,#${ROOT} .pt-dt{scroll-margin-top:64px}
+#${ROOT} .pt-nav{overflow:visible}
+@media(min-width:769px){.app-layout:has(#panel-projects:not(.hidden) .pt:not(.nomenu)) #sidebar{display:none}}
+@media(max-width:768px){#panel-projects{margin:-16px -12px}#${ROOT} .pt .pt-mm,#${ROOT} .pt .pt-pm{display:none}#${ROOT} .pt-main{padding:0 12px 20px}#${ROOT} .pt-head{margin:0 -12px}}
 .pj-ov .lk{background:none;border:0;color:#aebdcc;font:inherit;cursor:pointer}.pj-ov .lk:hover{color:#00D9FF}
 .pj-ov{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(0,0,0,.6);backdrop-filter:blur(2px)}
 .pj-md{display:block;flex:0 0 auto;width:560px;max-width:94vw;max-height:90vh;overflow:auto;background:#0b0f15;border:1px solid #00D9FF;box-shadow:0 18px 50px rgba(0,0,0,.7),0 0 30px rgba(0,217,255,.2);animation:pjPop .18s ease-out}
@@ -383,6 +576,6 @@ onReady(() => {
   });
   if (!root) return;
   addCss(ROOT, CSS);
-  root.innerHTML = '<div class="empty">LOADING…</div>';
+  root.innerHTML = '<div class="empty" style="margin:24px">LOADING…</div>';
   bind();
 });

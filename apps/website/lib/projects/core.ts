@@ -3,12 +3,16 @@ import { TerminalDoc } from "@505th/db";
 import { can } from "@/lib/terminal/access";
 import { memberName, photoOf } from "@/lib/hub/members";
 import { saveAlert } from "@/lib/notify";
-import { remindWait, viewFor } from "./view-core";
+import { TYPES, cleanLink, notesClash, remindWait, setDone, viewFor } from "./view-core";
+import { fromProject } from "@/lib/roadmap/picture-core";
+import type { Stage } from "@/lib/roadmap/post-core";
 
 /**
- * PROJECT TRACKER v2 (approved mock 2026-11-11) — shared by /api/hub/projects (app) and /api/terminal/projects (website).
+ * PROJECT TRACKER v4 (approved mock 2026-12-27) — shared by /api/hub/projects (app) and /api/terminal/projects (website).
  * One doc per project: projects_v2/<id>. Privacy: "private" (owner only) or "invite" (owner + accepted members).
- * Roles: owner (everything) · editor (tasks, images, comments) · viewer (read + comment).
+ * Roles: owner (everything) · editor (tasks, images, notes, links, comments) · viewer (read + comment).
+ * category = the project type (TYPES). Projects made before v4 keep "Mod" until the owner picks a type.
+ * Stars are personal: project_stars/<uid>, so starring changes nothing for the others.
  * Alerts (🔔 Hub + Terminal, no Discord DMs): invited, invite accepted/declined, task assigned, @tagged, task overdue.
  * The old Kanban `projects` collection is left untouched; its tasks are copied once into a project called "General".
  */
@@ -17,18 +21,19 @@ export type Who = { uid: string; name: string; role: string; access: unknown; so
 export type Member = { uid: string; role: "editor" | "viewer"; status: "active" | "pending"; invitedBy: string; atISO: string; message?: string; seenISO?: string; remindedISO?: string; joinedISO?: string };
 export type Task = { id: string; title: string; done: boolean; doneAtISO?: string | null; assigneeUid: string; due: string; priority: "high" | "med" | "low"; parent: string | null; overdueSent?: boolean; createdBy: string };
 export type Project = {
-  title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done"; deadline: string;
+  title: string; description: string; cover: string; category: string; priority: "high" | "med" | "low"; status: "planning" | "active" | "hold" | "done" | "cancel"; deadline: string;
   privacy: "private" | "invite"; ownerUid: string; members: Member[]; tasks: Task[]; images: { url: string; name: string; by: string; atISO: string }[];
   comments: { id: string; uid: string; text: string; atISO: string }[]; activity: { atISO: string; icon: string; text: string }[]; createdAtISO: string; updatedAtISO: string; migrated?: boolean;
+  /** v4. Older projects do not have these. cls = Arma class name (mods). */
+  cls?: string; notes?: string; links?: { id: string; url: string; name: string; by: string }[];
 };
 export class ProjError extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 
-const P = "projects_v2";
+const P = "projects_v2", STARS = "project_stars";
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const STATUS = new Set(["planning", "active", "hold", "done"]);
+const STATUS: Record<string, string> = { planning: "PLANNING", active: "ACTIVE", hold: "ON HOLD", done: "DONE", cancel: "CANCELLED" };
 const PRI = new Set(["high", "med", "low"]);
-const CATS = ["Operations", "Training", "Mod", "Website", "Recruitment", "Admin", "Other"];
 const IMG = /^https:\/\/res\.cloudinary\.com\/\S+$|^https:\/\/i\.ibb\.co\/\S+$/;
 const autoId = () => Array.from(randomBytes(20), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b % 62]).join("");
 const nowISO = () => new Date().toISOString();
@@ -99,26 +104,32 @@ async function migrate(w: Who) {
   await TerminalDoc.create({ _id: `${P}/${id}`, parent: P, docId: id, createTime: now, updateTime: now, data: p });
 }
 
-/** GET: the projects you own, are in, or are invited to + the people you can invite. */
-export async function listProjects(w: Who) {
+/** The roadmap point as people see it: this project fills its stage and date. An older Hub doesn't know the list "all". */
+type Road = { id: string; title: string; list: string; when: string; stage: string; version: string; canDelete: boolean };
+const roadOf = (r: Road | undefined, p: Project, v4: boolean): Road | null => { if (!r) return null; const { stage, when } = fromProject({ stage: r.stage as Stage, when: r.when }, p); return { ...r, stage, when, list: r.list === "all" && !v4 ? "sup" : r.list }; };
+
+/** GET: the projects you own, are in, or are invited to + the people you can invite. v4 = the app or page knows the status "cancel" (older Hubs stop working on it, so they get "hold"). */
+export async function listProjects(w: Who, v4 = false) {
   if (!can(w.role, w.access, "proj")) throw new ProjError("You don't have Projects access.", 403);
   await migrate(w);
-  const [docs, ppl] = await Promise.all([
+  const [docs, ppl, mine] = await Promise.all([
     TerminalDoc.find({ parent: P, $or: [{ "data.ownerUid": w.uid }, { "data.privacy": "invite", "data.members.uid": w.uid }] }, { docId: 1, data: 1, updateTime: 1 }).lean(),
     people(),
+    TerminalDoc.findById(`${STARS}/${w.uid}`, { data: 1 }).lean(),
   ]);
+  const stars = new Set<string>(((mine as U | null)?.data as U | undefined)?.ids ?? []);
   // "On the roadmap" box: only for staff with Roadmap access, only for projects they are in.
-  const road = can(w.role, w.access, "road"), at = new Map<string, { id: string; title: string; list: string; when: string }>();
-  if (road && docs.length) for (const r of await TerminalDoc.find({ parent: "roadmap", "data.proj": { $in: docs.map((d) => String(d.docId)) } }, { docId: 1, "data.title": 1, "data.list": 1, "data.when": 1, "data.proj": 1 }).lean()) {
+  const road = can(w.role, w.access, "road"), at = new Map<string, Road>();
+  if (road && docs.length) for (const r of await TerminalDoc.find({ parent: "roadmap", "data.proj": { $in: docs.map((d) => String(d.docId)) } }, { docId: 1, "data.title": 1, "data.list": 1, "data.when": 1, "data.proj": 1, "data.stage": 1, "data.createdBy": 1, updateTime: 1 }).lean()) {
     const x = ((r as U).data ?? {}) as U;
-    at.set(String(x.proj), { id: String(r.docId), title: String(x.title ?? ""), list: String(x.list ?? "staff"), when: String(x.when ?? "") });
+    at.set(String(x.proj), { id: String(r.docId), title: String(x.title ?? ""), list: String(x.list ?? "staff"), when: String(x.when ?? ""), stage: String(x.stage ?? "later"), version: (r as U).updateTime ? new Date((r as U).updateTime).toISOString() : "", canDelete: w.role === "commander" || w.role === "developer" || x.createdBy === w.uid });
   }
   const t = today();
   const out = [];
   for (const d of docs) {
     const p = d.data as Project;
     // Overdue alerts, once per task (checked whenever someone opens Projects).
-    const late = p.tasks.filter((x) => !x.done && x.due && x.due < t && !x.overdueSent && x.assigneeUid);
+    const late = p.status === "done" || p.status === "cancel" ? [] : p.tasks.filter((x) => !x.done && x.due && x.due < t && !x.overdueSent && x.assigneeUid && canSee(roleIn(p, x.assigneeUid))); // nobody gets news of a project they can't open
     if (late.length) {
       // Claim the task by its id first (its place in the list can change), so two people opening Projects together send one alert.
       const mark = (x: Task, from: boolean) => TerminalDoc.updateOne({ _id: `${P}/${d.docId}`, "data.tasks": { $elemMatch: { id: x.id, done: false, due: x.due, assigneeUid: x.assigneeUid, overdueSent: from ? true : { $ne: true } } } }, { $set: { "data.tasks.$.overdueSent": !from, updateTime: new Date() } });
@@ -127,11 +138,11 @@ export async function listProjects(w: Who) {
         if (!(await alert(x.assigneeUid, "project.overdue", String(d.docId), "⚠ Task overdue", `"${x.title}" in ${p.title} was due ${x.due}.`, x.id))) await mark(x, true); // not saved → try again next time
       }
     }
-    out.push({ id: String(d.docId), ...viewFor(p, w.uid), myRole: roleIn(p, w.uid), road: canSee(roleIn(p, w.uid)) ? at.get(String(d.docId)) ?? null : null, version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
+    out.push({ id: String(d.docId), ...viewFor(p, w.uid), ...(p.status === "cancel" && !v4 ? { status: "hold" } : {}), star: stars.has(String(d.docId)), myRole: roleIn(p, w.uid), road: canSee(roleIn(p, w.uid)) ? roadOf(at.get(String(d.docId)), p, v4) : null, version: (d as U).updateTime ? new Date((d as U).updateTime).toISOString() : "" });
   }
   out.sort((a, b) => b.updatedAtISO.localeCompare(a.updatedAtISO));
   return {
-    me: w.uid, categories: CATS, road,
+    me: w.uid, categories: TYPES, road,
     projects: out,
     people: ppl.map((u) => ({ uid: u.id, name: memberName(u), platoon: u.platoon || "", photo: photoOf(u) })).sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -163,8 +174,8 @@ function cleanTask(b: U, p: Project, memberOk: (uid: string) => boolean): Partia
   return t;
 }
 
-/** POST actions. Returns { ok, msg, id? }. */
-export async function projectAction(w: Who, b: U) {
+/** POST actions. Returns { ok, msg, id? }. v4 = see listProjects. */
+export async function projectAction(w: Who, b: U, v4 = false) {
   if (!can(w.role, w.access, "proj")) throw new ProjError("You don't have Projects access.", 403);
   const action = String(b?.action ?? "");
   const ppl = new Map((await people()).map((u) => [u.id, u]));
@@ -176,8 +187,8 @@ export async function projectAction(w: Who, b: U) {
   if (action === "create") {
     const title = str(b.title, 80);
     if (!title) throw new ProjError("Give the project a name.");
-    const p: Project = { title, description: str(b.description, 5000), cover: IMG.test(String(b.cover ?? "")) ? String(b.cover) : "", category: CATS.includes(b.category) ? b.category : "Other",
-      priority: PRI.has(b.priority) ? b.priority : "med", status: STATUS.has(b.status) ? b.status : "planning", deadline: DAY.test(String(b.deadline ?? "")) ? String(b.deadline) : "",
+    const p: Project = { title, description: str(b.description, 5000), cover: IMG.test(String(b.cover ?? "")) ? String(b.cover) : "", category: TYPES.includes(b.category) ? b.category : "Other",
+      priority: PRI.has(b.priority) ? b.priority : "med", status: Object.hasOwn(STATUS, String(b.status)) ? b.status : "planning", deadline: DAY.test(String(b.deadline ?? "")) ? String(b.deadline) : "",
       privacy: b.privacy === "private" ? "private" : "invite", ownerUid: w.uid, members: [], tasks: [], images: [], comments: [],
       activity: [{ atISO: nowISO(), icon: "✦", text: `${w.name} created the project` }], createdAtISO: nowISO(), updatedAtISO: nowISO() };
     const id = autoId(), now = new Date();
@@ -188,6 +199,14 @@ export async function projectAction(w: Who, b: U) {
 
   const id = String(b.id ?? "");
   if (action === "invite.seen") return markSeen(w, id, b.inviteAt);
+  if (action === "star") {
+    if (!ID.test(id)) throw new ProjError("Bad request.");
+    const d = await TerminalDoc.findById(`${P}/${id}`, { data: 1 }).lean();
+    if (!d || !canSee(roleIn((d as U).data as Project, w.uid))) throw new ProjError("Project not found.", 404);
+    const now = new Date();
+    await TerminalDoc.updateOne({ _id: `${STARS}/${w.uid}` }, { [b.on === true ? "$addToSet" : "$pull"]: { "data.ids": id }, $set: { updateTime: now }, $setOnInsert: { parent: STARS, docId: w.uid, createTime: now } }, { upsert: true });
+    return { ok: true, msg: b.on === true ? "Starred" : "Star removed" };
+  }
   let after: (() => Promise<string | void>) | null = null;
   const res = await change(id, async (p) => {
     after = null; // change() can run this again after a save clash — forget the first try's alert
@@ -214,9 +233,11 @@ export async function projectAction(w: Who, b: U) {
         if ("title" in b) { const t = str(b.title, 80); if (!t) throw new ProjError("Give the project a name."); p.title = t; }
         if ("description" in b) p.description = str(b.description, 5000);
         if ("cover" in b) { const c = String(b.cover ?? ""); if (c && !IMG.test(c)) throw new ProjError("Upload the cover image first."); p.cover = c; }
-        if ("category" in b && CATS.includes(b.category)) p.category = b.category;
+        if ("category" in b && TYPES.includes(b.category)) p.category = b.category;
         if ("priority" in b && PRI.has(b.priority)) p.priority = b.priority;
-        if ("status" in b && STATUS.has(b.status)) { if (p.status !== b.status) act(p, "◆", `${w.name} set status to ${String(b.status).toUpperCase()}`); p.status = b.status; }
+        // An older Hub shows Cancelled as On hold and sends that back with every save: keep Cancelled.
+        if ("status" in b && Object.hasOwn(STATUS, String(b.status)) && (v4 || p.status !== "cancel" || b.status !== "hold")) { if (p.status !== b.status) act(p, "◆", `${w.name} set status to ${STATUS[b.status]}`); p.status = b.status; }
+        if ("cls" in b) p.cls = str(b.cls, 60);
         if ("deadline" in b) { const v = str(b.deadline, 10); if (v && !DAY.test(v)) throw new ProjError("Bad deadline."); p.deadline = v; }
         if ("privacy" in b) { p.privacy = b.privacy === "private" ? "private" : "invite"; }
         return "Project saved";
@@ -310,21 +331,24 @@ export async function projectAction(w: Who, b: U) {
         const t = cleanTask({ priority: "med", ...b, title: b.title ?? "" }, p, memberOk);
         const nt: Task = { id: autoId(), title: t.title!, done: false, doneAtISO: null, assigneeUid: t.assigneeUid ?? "", due: t.due ?? "", priority: t.priority ?? "med", parent: t.parent ?? null, createdBy: w.uid };
         p.tasks.push(nt);
+        if (nt.parent) setDone(p.tasks, nt.id, false, nowISO()); // a new sub-task opens a finished main task again
         act(p, "＋", `${w.name} added "${nt.title}"`);
-        if (nt.assigneeUid && nt.assigneeUid !== w.uid) after = () => tell(nt.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${nt.title}" in ${p.title}${nt.due ? ` — due ${nt.due}` : ""}.`, nt.id);
+        if (nt.assigneeUid && nt.assigneeUid !== w.uid && canSee(roleIn(p, nt.assigneeUid))) after = () => tell(nt.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${nt.title}" in ${p.title}${nt.due ? ` — due ${nt.due}` : ""}.`, nt.id);
         return "Task added";
       }
       case "task.update": {
         need(canEdit(r), "Viewers can't change tasks.");
         const t = task(b.taskId);
         const before = t.assigneeUid;
-        Object.assign(t, cleanTask(b.patch ?? {}, p, memberOk));
+        const c = cleanTask(b.patch ?? {}, p, memberOk);
+        if (c.parent && (c.parent === t.id || p.tasks.some((x) => x.parent === t.id))) throw new ProjError("Only one level of sub-tasks.");
+        Object.assign(t, c);
+        if (c.parent && !t.done) setDone(p.tasks, t.id, false, nowISO()); // an open sub-task opens its main task
         if (typeof b.patch?.done === "boolean" && b.patch.done !== t.done) {
-          t.done = b.patch.done; t.doneAtISO = t.done ? nowISO() : null;
-          if (t.done) { p.tasks.filter((x) => x.parent === t.id).forEach((x) => { x.done = true; x.doneAtISO ||= nowISO(); }); }
+          setDone(p.tasks, t.id, b.patch.done, nowISO());
           act(p, t.done ? "✓" : "↺", `${w.name} ${t.done ? "finished" : "reopened"} "${t.title}"`);
         }
-        if (t.assigneeUid && t.assigneeUid !== before && t.assigneeUid !== w.uid) after = () => tell(t.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${t.title}" in ${p.title}${t.due ? ` — due ${t.due}` : ""}.`, t.id);
+        if (t.assigneeUid && t.assigneeUid !== before && t.assigneeUid !== w.uid && canSee(roleIn(p, t.assigneeUid))) after = () => tell(t.assigneeUid, "project.assigned", id, "☑ Task for you", `${w.name} gave you "${t.title}" in ${p.title}${t.due ? ` — due ${t.due}` : ""}.`, t.id);
         return "Task saved";
       }
       case "task.delete": {
@@ -340,6 +364,29 @@ export async function projectAction(w: Who, b: U) {
         const pos = new Map(order.map((x, i) => [x, i]));
         p.tasks.sort((a, c) => (pos.get(a.id) ?? 1e9) - (pos.get(c.id) ?? 1e9));
         return "Order saved";
+      }
+      case "notes": {
+        need(canEdit(r), "Viewers can't change the notes.");
+        // was = the notes this person started from, so two people can't overwrite each other.
+        if (notesClash(p.notes, b.was, b.notes)) throw new ProjError("Someone else changed the notes. Copy your text, then press Undo to see the new notes.", 409);
+        p.notes = String(b.notes ?? "").slice(0, 5000);
+        return "Notes saved";
+      }
+      case "link.add": {
+        need(canEdit(r), "Viewers can't add links.");
+        const url = cleanLink(str(b.url, 500));
+        if (!url) throw new ProjError("That is not a link.");
+        p.links ??= [];
+        if (p.links.length >= 30) throw new ProjError("30 links is the limit for one project.");
+        if (p.links.some((l) => l.url === url)) throw new ProjError("This link is already there.");
+        p.links.push({ id: autoId(), url, name: str(b.name, 80), by: w.uid });
+        act(p, "🔗", `${w.name} added a link`);
+        return "Link added";
+      }
+      case "link.remove": {
+        need(canEdit(r), "Viewers can't remove links.");
+        p.links = (p.links ?? []).filter((l) => l.id !== b.linkId);
+        return "Link removed";
       }
       case "image.add": {
         need(canEdit(r), "Viewers can't add images.");
@@ -363,7 +410,7 @@ export async function projectAction(w: Who, b: U) {
         if (!text) throw new ProjError("Write something first.");
         p.comments.push({ id: autoId(), uid: w.uid, text, atISO: nowISO() });
         p.comments = p.comments.slice(-200);
-        const tagged = [...new Set((Array.isArray(b.mentions) ? b.mentions : []).map(String))].filter((u) => u !== w.uid && memberOk(u)).slice(0, 20);
+        const tagged = [...new Set((Array.isArray(b.mentions) ? b.mentions : []).map(String))].filter((u) => u !== w.uid && canSee(roleIn(p, u))).slice(0, 20);
         if (tagged.length) after = async () => {
           const failed: string[] = [];
           for (const u of tagged) if (!(await alert(u, "project.mentioned", id, "💬 You were tagged", `${w.name} in ${p.title}: “${text.slice(0, 120)}”`))) failed.push(nameOf(u));

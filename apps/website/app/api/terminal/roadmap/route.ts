@@ -18,12 +18,12 @@ const fail = (e: unknown) => { if (e instanceof RoadError) return json({ error: 
 export async function GET(req: NextRequest) {
   const w = await who(req);
   if (w instanceof Response) return w;
-  try { return json(await listRoadmap(w)); } catch (e) { return fail(e); }
+  try { return json(await listRoadmap(w, new URL(req.url).searchParams.has("v2"))); } catch (e) { return fail(e); }
 }
 export async function POST(req: NextRequest) {
   const w = await who(req);
   if (w instanceof Response) return w;
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b || typeof b !== "object") return json({ error: "Bad request." }, 400);
-  try { return json(await roadmapAction(w, b)); } catch (e) { return fail(e); }
+  try { return json(await roadmapAction(w, b, new URL(req.url).searchParams.has("v2"))); } catch (e) { return fail(e); }
 }

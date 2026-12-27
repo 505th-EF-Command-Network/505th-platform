@@ -1,5 +1,5 @@
 /**
- * Cortana Control card (approved mock 2026-11-12) — shown on Network Status → Cortana v2.
+ * Cortana Control card (approved mock 2026-11-12) — shown on Bot Server, and on Monitors → Cortana v2.
  *   Everyone with access sees status (online / shut down + reason, version vs GitHub).
  *   🔑 Control Password: server owner only. Update & Restart · Restart · Shut down: Commander + Developer, with the password.
  * Data: /api/terminal/cortana-control. While an action runs the card checks every 2 s and shows the steps.
@@ -16,21 +16,28 @@ async function call(method, body) {
   if (!r.ok) throw new Error(b.error || `Error ${r.status}`);
   return b;
 }
-let lastLoad = 0;
+let lastLoad = 0, shown = "";
+const visible = () => !!host?.isConnected && host.getClientRects().length > 0 && !document.hidden;
 async function load() {
   lastLoad = Date.now();
+  const was = S?.online;
   try { S = await call("GET"); } catch (e) { if (!S) S = { error: e.message }; }
-  draw();
+  // Draw when something changed, and once a minute for the times on the card.
+  const now = JSON.stringify({ ...S, minute: Math.floor(Date.now() / 60_000), lastSeenISO: S.online ? "" : S.lastSeenISO });
+  if (now !== shown) { draw(); shown = now; }
+  if (was !== undefined && S.online !== was) window.dispatchEvent(new CustomEvent("cortana:online")); // Bot Server draws its status tiles again
   const running = (S?.control && ["running", "restarting"].includes(S.control.state) && Date.now() - Date.parse(S.control.atISO) < 10 * 60_000) || (S?.pc?.state === "countdown" && Date.parse(S.pc.untilISO) > Date.now());
   clearTimeout(poll);
-  if (running && host?.isConnected) poll = setTimeout(load, 2000);
+  // Every 2 s while an action runs, else every 15 s. Nothing is asked while the card is not on screen.
+  const next = () => { poll = setTimeout(() => (visible() ? load() : next()), running ? 2000 : 15_000); };
+  next();
 }
 
 addCss("ctlV1", `
 .ctl{border:1px solid var(--l);background:var(--p);padding:13px 17px}.ctl.dn{border-color:rgba(255,77,77,.35)}
 .ctl h3{margin:0;font:700 15px Rajdhani,sans-serif;letter-spacing:3px;color:#00D9FF}.ctl .sb{font-size:10.5px;color:var(--d);margin:2px 0 8px}
 .ctl .rw{display:flex;gap:14px;padding:7px 0;border-top:1px solid rgba(255,255,255,.05);font-size:12px}.ctl .rw span{color:var(--d);width:150px;flex-shrink:0}.ctl .rw b{font-weight:400;color:#fff;min-width:0}
-.ctl .bt{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}.ctl .b.g{border-color:#c9a227;color:#c9a227}.ctl .b.r{border-color:rgba(255,77,77,.55);color:#ff4d4d;margin-left:auto}
+.ctl .bt{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}.ctl .b.g{border-color:#22e07a;color:#22e07a}.ctl .b.r{border-color:rgba(255,77,77,.55);color:#ff4d4d;margin-left:auto}
 .ctl .lg{margin-top:11px;background:#05070a;border:1px solid rgba(0,217,255,.12);padding:8px 11px;font-size:11.5px;line-height:1.8}
 .ctl .lg div{display:flex;gap:9px}.ctl .lg i{font-style:normal;width:14px}
 .cx-f{width:100%;box-sizing:border-box;background:#070a0f;border:1px solid var(--l2);padding:7px 10px;font:inherit;font-size:12px;color:#fff;outline:0}.cx-f:focus{border-color:#00D9FF}
@@ -51,7 +58,8 @@ function draw() {
   const off = sd || !S.online ? " disabled" : "";
   const pc = S.pc, pcLeft = pc?.state === "countdown" ? Math.max(0, Math.ceil((Date.parse(pc.untilISO) - Date.now()) / 1000)) : 0;
   clearInterval(cdTimer);
-  if (pcLeft > 0) cdTimer = setInterval(() => { const el = document.getElementById("cxCd"); const n = Math.ceil((Date.parse(pc.untilISO) - Date.now()) / 1000); if (!el || n <= 0) { clearInterval(cdTimer); draw(); } else el.textContent = n; }, 1000);
+  if (pcLeft > 0) cdTimer = setInterval(() => { const el = host?.querySelector("#cxCd"); const n = Math.ceil((Date.parse(pc.untilISO) - Date.now()) / 1000); if (!el || n <= 0) { clearInterval(cdTimer); draw(); } else el.textContent = n; }, 1000);
+  const on = host.contains(document.activeElement) ? document.activeElement.dataset.x : ""; // the button you are on keeps the keyboard
   host.innerHTML = `<div class="ctl ${sd ? "dn" : ""}"><h3>⚙ CORTANA · HOME SERVER</h3><div class="sb">Runs on the home server with PM2 · Cortana_V2</div>
     <div class="rw"><span>STATUS</span>${st}</div>
     ${sd ? `<div class="rw"><span>REASON</span><b>${esc(sd.reason)}</b></div><div class="rw"><span>TO START AGAIN</span><b>On the home server: <span style="color:#00D9FF">pm2 start Cortana_V2</span></b></div>` : ""}
@@ -60,13 +68,14 @@ function draw() {
     ${!sd && S.lastShutdown ? `<div class="rw"><span>LAST SHUT DOWN</span><b class="dim">${t(S.lastShutdown.atISO)} · ${esc(S.lastShutdown.by)} · ${esc(S.lastShutdown.reason)}</b></div>` : ""}
     ${pcLeft > 0 ? `<div class="cx-w" style="border-left-color:#ff4d4d;background:rgba(255,77,77,.08);color:#ffb3b3;display:flex;align-items:center;gap:10px;flex-wrap:wrap" role="alert"><span>🖥 <b style="color:#fff">Home server ${pc.kind === "pcrestart" ? "restarting" : "shutting down"} in <span id="cxCd">${pcLeft}</span> s</b> · by ${esc(pc.by)} · ${esc(pc.reason)}</span>${S.canControl ? '<button class="b sm" data-x="pccancel" style="margin-left:auto;border-color:#22e07a;color:#22e07a">✕ CANCEL</button>' : ""}</div>` : ""}
     ${S.canControl || S.owner ? `<div class="bt">
-      ${S.canControl ? `<button class="b sm g" data-x="update"${lock}${off}>⇩ UPDATE &amp; RESTART</button><button class="b sm" data-x="restart"${lock}${off}>↻ RESTART</button>` : ""}
+      ${S.canControl ? `<button class="b sm g" data-x="update"${lock}${off}>⇩ UPDATE CORTANA &amp; RESTART</button><button class="b sm" data-x="restart"${lock}${off}>↻ RESTART</button>` : ""}
       ${S.owner ? `<button class="b sm" data-x="pw">🔑 ${S.hasPassword ? "CHANGE" : "SET"} CONTROL PASSWORD</button>` : ""}
       ${S.canControl ? `<button class="b sm r" data-x="shutdown"${lock}${off}>⏻ STOP CORTANA</button><button class="b sm" style="border-color:rgba(255,77,77,.55);color:#ff4d4d" data-x="pcshutdown"${lock}${off}>🖥 SHUT DOWN HOME SERVER</button><button class="b sm" style="border-color:rgba(245,158,11,.6);color:#f59e0b" data-x="pcrestart"${lock}${off}>🔄 RESTART HOME SERVER</button>` : ""}</div>
       ${S.canControl && !S.hasPassword ? `<div class="cx-w">No Control Password yet — ${S.owner ? "set one with 🔑 first." : "the server owner needs to set it first."}</div>` : ""}
       ${S.lockedUntilISO ? `<div class="cx-w">Locked after 5 wrong passwords until ${t(S.lockedUntilISO)}.</div>` : ""}` : ""}
     ${recent && c.steps.length ? `<div class="lg" aria-live="polite"><div class="dim" style="font-size:10px;letter-spacing:2px">${esc(String(c.action).toUpperCase())} · ${esc(c.by)} · ${t(c.atISO)}</div>${c.steps.map((s) => { const [i, col] = ICON[s.s] || ICON.skip; return `<div style="color:${col}"><i>${i}</i><span>${esc(s.t)}${s.d ? ` <span class="dim">— ${esc(s.d)}</span>` : ""}</span></div>`; }).join("")}${c.state === "restarting" ? '<div style="color:#7d8a99"><i>·</i><span>waiting to come back online…</span></div>' : ""}</div>` : ""}
   </div>`;
+  if (on) host.querySelector(`[data-x="${on}"]`)?.focus({ preventScroll: true });
 }
 
 /** Pop-up box. onOk(ov) → resolve true to close; throw an Error to show its message and keep the box open. */
@@ -105,10 +114,10 @@ function doAction(kind) {
        <textarea class="cx-f" id="cxD" maxlength="300" rows="2" style="margin-top:6px;resize:none" placeholder="Details (required for Other)" aria-label="Details"></textarea>
        <label class="cx-l" for="cxP">CONTROL PASSWORD</label><input class="cx-f" id="cxP" type="password" autocomplete="off">
        <label class="cx-l" for="cxC">TYPE ${word}</label><input class="cx-f" id="cxC" autocomplete="off" style="letter-spacing:3px">`
-    : `${kind === "update" ? "Cortana gets the newest code from GitHub, installs packages if they changed, then restarts (about 30 s offline). If anything fails it stops and the old Cortana keeps running." : "Cortana restarts — about 10–20 seconds offline."}
+    : `${kind === "update" ? "Cortana gets the newest code from GitHub, installs packages if they changed, then restarts (about 30 s offline). If getting the code or the packages fails, she is not restarted." : "Cortana restarts — about 10–20 seconds offline."}
        <label class="cx-l" for="cxP">CONTROL PASSWORD</label><input class="cx-f" id="cxP" type="password" autocomplete="off">`;
   const title = isRe ? "🔄 RESTART THE HOME SERVER?" : isPc ? "🖥 SHUT DOWN THE HOME SERVER?" : isSd ? "⏻ STOP CORTANA?" : kind === "update" ? "⇩ UPDATE &amp; RESTART CORTANA?" : "↻ RESTART CORTANA?";
-  const color = isRe ? "#f59e0b" : isSd ? "#ff4d4d" : kind === "update" ? "#c9a227" : "#00D9FF";
+  const color = isRe ? "#f59e0b" : isSd ? "#ff4d4d" : kind === "update" ? "#22e07a" : "#00D9FF";
   modal(title, color, body, isRe ? "🔄 RESTART PC" : isPc ? "🖥 SHUT DOWN PC" : isSd ? "⏻ STOP CORTANA" : kind === "update" ? "⇩ UPDATE" : "↻ RESTART", async (ov) => {
     const q = (x) => ov.querySelector(x);
     try {
@@ -141,8 +150,9 @@ function doPassword() {
   });
 }
 
-/** Called by network-v2.js after each draw: <div id="ctlBox"> is the card's place. */
+/** el = the empty box for the card: #ctlBot on Bot Server (command.js), #ctlBox on Monitors (network-v2.js). Called after each draw of that page. */
 export function mountControl(el) {
+  if (!el?.getClientRects().length) return; // a late answer for a page you already left must not take the card
   host = el;
   if (!el.dataset.wired) {
     el.dataset.wired = "1";
