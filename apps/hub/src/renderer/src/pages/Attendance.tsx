@@ -1,12 +1,13 @@
 import { askBox } from "../components/Confirm";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AttEvent, AttRoll, Attendance as AttData } from "../../../preload/api";
+import type { AttEvent, AttPerson, AttRoll, Attendance as AttData } from "../../../preload/api";
 import { FileWindow, memberName, rankOrder } from "./Personnel";
 
 /**
  * ATTENDANCE TRACKER in the app — same as the Terminal's attendance-tracker.js:
  * TRACKER / NEW EVENT / HISTORY · online-now strip · 5 stats · op list by month · roll call by platoon
  * (click THIS OP to cycle ✓ → E → –, excused reason, tick all signed up, clear) · rename / delete · LOCK / UNLOCK (Staff NCO+).
+ * ZEUS (29 Dec): who ran the op, picked in NEW EVENT or RENAME / DATE / ZEUS. A newly picked Zeus is ticked present.
  * Every rule is checked again on the server. App extras: rows slide in, hover glow, live updates.
  */
 const TYPE: Record<string, [string, string]> = { main_op: ["OPERATIONS", "#00D9FF"], patrol: ["PATROL", "#22e07a"], training: ["TRAINING", "#f59e0b"], fun_op: ["FUN OP", "#a78bfa"] };
@@ -35,8 +36,8 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
   const [pick, setPick] = useState<string[]>([]);
   const [exc, setExc] = useState<{ uids: string[]; name: string; reason: string } | null>(null);
   const [file, setFile] = useState<string | null>(null);
-  const [head, setHead] = useState<{ title: string; date: string; type: string } | null>(null);
-  const [nf, setNf] = useState({ mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true });
+  const [head, setHead] = useState<{ title: string; date: string; type: string; zeus?: string[]; was?: string } | null>(null);
+  const [nf, setNf] = useState({ mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true, zeus: [] as string[] });
 
   const load = useCallback(async () => {
     const r = await window.cn.hub.attendance();
@@ -80,6 +81,9 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
   const mRate = ml.length && roll.length ? Math.round((ml.reduce((s, x) => s + x.attendees.length, 0) / (ml.length * roll.length)) * 100) : null;
   const open = d.events.filter((x) => !x.locked).length;
   const byId = new Map(roll.map((u) => [u.id, u]));
+  const pById = new Map((d.people ?? []).map((x) => [x.id, x]));
+  /** Current name; the saved name only if the member was removed. */
+  const zeusText = (x: AttEvent) => (x.zeus ?? []).map((z) => { const m = pById.get(z.uid); return m ? memberName(m) : z.name; }).join(", ");
   const chip = (on: boolean) => `border px-3 py-1.5 text-[11px] tracking-[1.5px] ${on ? "border-cyan bg-cyan/10 text-cyan" : "border-cyan/20 text-dim hover:border-cyan/50"}`;
 
   return (
@@ -117,10 +121,11 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
             <div><label htmlFor="nf_d" className="mb-1 block text-[10px] tracking-[2px] text-dim">DATE</label><input id="nf_d" type="date" value={nf.date} onChange={(x) => setNf({ ...nf, date: x.target.value })} className={`${inp} w-full`} /></div>
             <div><label htmlFor="nf_y" className="mb-1 block text-[10px] tracking-[2px] text-dim">TYPE</label><select id="nf_y" value={nf.type} onChange={(x) => setNf({ ...nf, type: x.target.value })} className={`${inp} w-full`}>{Object.entries(TYPE).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
           </div>
+          {d.people && <ZeusPick id="nf_z" people={d.people} ids={nf.zeus} onChange={(zeus) => setNf({ ...nf, zeus })} />}
           {nf.mode === "discord" && nf.ce && <label className="mt-3 flex items-center gap-2 text-[12px] text-[#c6d0da]"><input type="checkbox" checked={nf.tickGoing} onChange={(x) => setNf({ ...nf, tickGoing: x.target.checked })} className="accent-cyan" /> Tick the {d.discord.find((c) => c.id === nf.ce)?.going ?? 0} people who signed up "Going" as present to start with</label>}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" onClick={() => setTab("t")} className="border border-cyan/25 px-3 py-2 text-[11px] tracking-[1.5px] text-dim">CANCEL</button>
-            <button type="button" disabled={busy} onClick={async () => { const r = await run({ action: "create", ce: nf.mode === "discord" && nf.ce ? nf.ce : undefined, title: nf.title, date: nf.date, type: nf.type, tickGoing: nf.tickGoing }); if (r.ok) { setCur(r.id ?? null); setTab("t"); setNf({ mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true }); } }}
+            <button type="button" disabled={busy} onClick={async () => { const r = await run({ action: "create", ce: nf.mode === "discord" && nf.ce ? nf.ce : undefined, title: nf.title, date: nf.date, type: nf.type, tickGoing: nf.tickGoing, zeus: nf.zeus }); if (r.ok) { setCur(r.id ?? null); setHead(null); setTab("t"); setNf({ mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true, zeus: [] as string[] }); } }}
               className="border border-gold bg-gold px-4 py-2 text-[11px] font-bold tracking-[1.5px] text-black disabled:opacity-40">CREATE</button>
           </div>
         </section>
@@ -133,9 +138,9 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
         </div>
         <div className="grid gap-3" style={{ gridTemplateColumns: "300px 1fr" }}>
           <aside className="self-start border border-cyan/15 bg-[#0b1016]">
-            <div className="p-2"><input value={eq} onChange={(x) => setEq(x.target.value)} placeholder="Search ops…" aria-label="Search events" className={`${inp} w-full`} /></div>
+            <div className="p-2"><input value={eq} onChange={(x) => setEq(x.target.value)} placeholder="Search ops or Zeus…" aria-label="Search events or Zeus" className={`${inp} w-full`} /></div>
             <div className="max-h-[calc(100vh-330px)] overflow-auto">
-              {(() => { let last = ""; return d.events.filter((x) => x.title.toLowerCase().includes(eq.toLowerCase())).map((x) => {
+              {(() => { let last = ""; return d.events.filter((x) => `${x.title} ${zeusText(x)}`.toLowerCase().includes(eq.toLowerCase())).map((x) => {
                 const mon = fmtD(x.date, { month: "long", year: "numeric" }); const showMon = mon !== last; last = mon;
                 const [tl, tc] = TYPE[x.type] ?? [x.type.toUpperCase(), "#9fb3c4"];
                 const pr = roll.length ? Math.round((x.attendees.length / roll.length) * 100) : 0;
@@ -144,7 +149,8 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
                   <button type="button" onClick={() => { setCur(x.id); setHead(null); }} aria-current={x.id === cur}
                     className={`flex w-full items-center gap-2 border-l-[3px] px-3 py-2 text-left hover:bg-cyan/5 ${x.id === cur ? "border-cyan bg-cyan/10" : "border-transparent"}`}>
                     <span className="min-w-0 flex-1"><b className="block truncate text-[13px] text-white">{x.title}</b>
-                      <small className="text-[10.5px] text-dim">{fmtD(x.date, { weekday: "short", day: "2-digit" })} · <span style={{ color: tc }}>{tl}</span>{x.linked ? ` · ${x.linked.signups.filter((s) => s.going).length} SIGNED UP` : ""}</small></span>
+                      <small className="text-[10.5px] text-dim">{fmtD(x.date, { weekday: "short", day: "2-digit" })} · <span style={{ color: tc }}>{tl}</span>{x.linked ? ` · ${x.linked.signups.filter((s) => s.going).length} SIGNED UP` : ""}</small>
+                      {zeusText(x) && <small title={`Zeus: ${zeusText(x)}`} className="block truncate text-[10.5px] text-gold">⚡ {zeusText(x)}</small>}</span>
                     <small className="text-[11px]" style={{ color: x.locked ? rateC(pr) : "#22e07a" }}>{x.locked ? `${pr}%` : "OPEN"}</small>
                   </button></div>); }); })()}
               {!d.events.length && <p className="py-8 text-center text-[11px] tracking-[2px] text-dimmer">NO EVENTS YET</p>}
@@ -168,13 +174,14 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
                       <div><label className="mb-1 block text-[10px] tracking-[2px] text-dim">TITLE</label><input value={head.title} maxLength={120} onChange={(x) => setHead({ ...head, title: x.target.value })} className={`${inp} w-full`} /></div>
                       <div><label className="mb-1 block text-[10px] tracking-[2px] text-dim">DATE</label><input type="date" value={head.date} onChange={(x) => setHead({ ...head, date: x.target.value })} className={`${inp} w-full`} /></div>
                       <div><label className="mb-1 block text-[10px] tracking-[2px] text-dim">TYPE</label><select value={head.type} onChange={(x) => setHead({ ...head, type: x.target.value })} className={`${inp} w-full`}>{Object.entries(TYPE).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
+                      {d.people && head.zeus && <div className="col-span-3"><ZeusPick id="ah_z" people={d.people} ids={head.zeus} saved={e.zeus} onChange={(zeus) => setHead({ ...head, zeus })} /></div>}
                       <div className="col-span-3 flex justify-end gap-2"><button type="button" onClick={() => setHead(null)} className="border border-cyan/25 px-3 py-1.5 text-[11px] text-dim">CANCEL</button>
-                        <button type="button" disabled={busy} onClick={async () => { const r = await run({ action: "edit", id: e.id, ...head }); if (r.ok) setHead(null); }} className="border border-gold bg-gold px-3 py-1.5 text-[11px] font-bold text-black">SAVE</button></div>
+                        <button type="button" disabled={busy} onClick={async () => { const r = await run({ action: "edit", id: e.id, title: head.title, date: head.date, type: head.type, zeus: head.zeus && head.zeus.join() !== head.was ? head.zeus : undefined /* only when changed, so another person's Zeus change stays */ }); if (r.ok) setHead(null); }} className="border border-gold bg-gold px-3 py-1.5 text-[11px] font-bold text-black">SAVE</button></div>
                     </div>
                   ) : (<>
                     <div className="min-w-0 flex-1"><h2 className="m-0 font-head text-[20px] font-bold tracking-[1px] text-white">{e.title}</h2>
-                      <span className="text-[10.5px] tracking-[1px] text-dim">{fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style={{ color: tc }}>{tl}</span>{e.createdBy ? ` · CREATED BY ${e.createdBy.toUpperCase()}` : ""}{e.linked && <span className="text-ok"> · LINKED TO DISCORD EVENT ✓</span>}</span></div>
-                    {!e.locked && <button type="button" onClick={() => setHead({ title: e.title, date: e.date, type: e.type })} className="border border-cyan/25 px-2.5 py-1.5 text-[10.5px] tracking-[1.5px] text-white hover:border-cyan">✎ RENAME / DATE</button>}
+                      <span className="text-[10.5px] tracking-[1px] text-dim">{fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style={{ color: tc }}>{tl}</span>{zeusText(e) && <span className="text-gold"> · ⚡ ZEUS: {zeusText(e).toUpperCase()}</span>}{e.createdBy ? ` · CREATED BY ${e.createdBy.toUpperCase()}` : ""}{e.linked && <span className="text-ok"> · LINKED TO DISCORD EVENT ✓</span>}</span></div>
+                    {!e.locked && <button type="button" onClick={() => setHead({ title: e.title, date: e.date, type: e.type, zeus: d.people ? (e.zeus ?? []).map((z) => z.uid) : undefined, was: (e.zeus ?? []).map((z) => z.uid).join() })} className="border border-cyan/25 px-2.5 py-1.5 text-[10.5px] tracking-[1.5px] text-white hover:border-cyan">✎ RENAME / DATE / ZEUS</button>}
                     <button type="button" disabled={e.locked || busy} title={e.locked ? "Unlock first" : undefined} onClick={async () => { if (await askBox(`DELETE EVENT?\n\n${e.title}\n\nThe roll call for this event is removed. Stats are recounted.`)) void run({ action: "delete", id: e.id }).then((r) => r.ok && setCur(null)); }}
                       className="border border-bad/50 px-2.5 py-1.5 text-[10.5px] tracking-[1.5px] text-bad disabled:opacity-30">🗑 DELETE</button>
                   </>)}
@@ -247,6 +254,30 @@ export function Attendance(p: { onPage: (id: string) => void; me?: string }) {
       {toast && <div role="status" className={`fixed bottom-4 left-1/2 z-50 -translate-x-1/2 border bg-panel px-4 py-2 text-[12px] tracking-[1.5px] ${toast[1] ? "border-ok text-ok" : "border-bad text-bad"}`}>{toast[1] ? "✓ " : "⚠ "}{toast[0]}</div>}
     </main>
   );
+}
+
+/** Who zeused: chips + a member list by platoon (also Reserves and retired, for old ops). Max 5. */
+const ZEUS_MAX = 5;
+const Z_GROUPS = [...PLATOONS.filter(Boolean), "No platoon", "Reserves", "Retired"];
+function ZeusPick(p: { id: string; people: AttPerson[]; ids: string[]; saved?: AttEvent["zeus"]; onChange: (ids: string[]) => void }) {
+  const nameOf = (id: string) => { const m = p.people.find((x) => x.id === id); return m ? memberName(m) : savedName(id); };
+  const savedName = (id: string) => p.saved?.find((z) => z.uid === id)?.name ?? "Former member";
+  const free = p.people.filter((x) => !p.ids.includes(x.id)).sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || memberName(a).localeCompare(memberName(b)));
+  const groups = [...new Set(free.map((x) => x.group))].sort((a, b) => (Z_GROUPS.indexOf(a) + 1 || 99) - (Z_GROUPS.indexOf(b) + 1 || 99));
+  const full = p.ids.length >= ZEUS_MAX;
+  return (
+    <div className="mt-3">
+      <label htmlFor={p.id} className="mb-1 block text-[10px] tracking-[2px] text-dim">ZEUS (OPTIONAL)</label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {p.ids.map((id) => (
+          <span key={id} className="inline-flex h-[34px] items-center gap-1 border border-gold/50 pl-2.5 pr-1 text-[12px] text-gold">⚡ {nameOf(id)}
+            <button type="button" aria-label={`Remove ${nameOf(id)} as Zeus`} onClick={() => { p.onChange(p.ids.filter((x) => x !== id)); document.getElementById(p.id)?.focus(); }} className="h-6 w-6 text-[#c6d0da] hover:text-bad">✕</button></span>))}
+        <select id={p.id} value="" disabled={full} onChange={(x) => x.target.value && p.onChange([...p.ids, x.target.value])} className={`${inp} w-[260px]`}>
+          <option value="">{full ? `Maximum ${ZEUS_MAX}` : p.ids.length ? "＋ Add another Zeus…" : "— pick who zeused —"}</option>
+          {groups.map((g) => <optgroup key={g} label={g}>{free.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id}>{memberName(x)}</option>)}</optgroup>)}
+        </select>
+      </div>
+    </div>);
 }
 
 /** Right-click menu for a roll-call row (29 Nov). Keys: P present · E excused · A absent · Esc close · ↑↓ move. */

@@ -280,6 +280,38 @@ export function checkRead(actor: Actor, top: string) {
   if (k && !can(actor.role, actor.access, k)) throw new FsError("permission-denied", "You don't have access to this");
 }
 
+const UNLOCK_FIELDS = new Set(["locked", "unlockedBy", "unlockedAt", "updatedAt", "updatedBy"]);
+export const ZEUS_MAX = 5;
+
+/**
+ * Attendance events: a LOCKED event is a permanent record. The only changes allowed are "unlock" (Lock Attendance access)
+ * and removing the link to a deleted Discord event. Returns what the stored event must still match when the write happens,
+ * so an event that is locked at the same moment can't be changed either.
+ */
+export function checkAttendanceWrite(
+  actor: Actor,
+  op: "set" | "update" | "delete" | "add",
+  stored: Record<string, unknown> | null,
+  fields: Set<string>,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  if (op === "set") throw new FsError("permission-denied", "Attendance events can't be replaced as a whole");
+  if (fields.has("locked") && typeof data.locked !== "boolean") throw new FsError("invalid-argument", "Bad lock value");
+  if (fields.has("zeus")) {
+    const z = data.zeus; // a part of the list ("zeus.0") is refused too: then this is undefined
+    const ok = Array.isArray(z) && z.length <= ZEUS_MAX && z.every((x) => isPlain(x) && typeof x.uid === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x.uid) && typeof x.name === "string" && x.name.length <= 120);
+    if (!ok || new Set((z as { uid: string }[]).map((x) => x.uid)).size !== (z as unknown[]).length) throw new FsError("invalid-argument", `Pick up to ${ZEUS_MAX} Zeus, each one once`);
+  }
+  if (op === "add") return {};
+  if (stored?.locked !== true) return { "data.locked": { $ne: true } };
+  if (op === "update" && fields.size === 1 && data.linkedEventId === null) return {}; // the Discord event was deleted: only the link goes
+  if (op === "update" && data.locked === false && [...fields].every((f) => UNLOCK_FIELDS.has(f))) {
+    if (!can(actor.role, actor.access, "lock")) throw new FsError("permission-denied", "You don't have access to change this");
+    return { "data.locked": true };
+  }
+  throw new FsError("permission-denied", "Event is locked — unlock to correct");
+}
+
 export function checkWrite(
   actor: Actor,
   op: "set" | "update" | "delete" | "add",

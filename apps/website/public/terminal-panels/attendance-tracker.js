@@ -7,7 +7,9 @@
  * (same rules as before: every locked event counts as eligible, excused included —
  * pending the Commander's decision on excused).
  *
- * Data: attendance_events { title, date, type, attendees[], excused[], excusedReasons{uid:text}, locked, … }
+ * ZEUS (29 Dec): who ran the op, picked in NEW EVENT or RENAME / DATE / ZEUS. A newly picked Zeus is ticked present.
+ *
+ * Data: attendance_events { title, date, type, zeus[{uid,name}], attendees[], excused[], excusedReasons{uid:text}, locked, … }
  * Sign-ups: community_events linked by attendanceEventId (from the Events page / Cortana).
  */
 import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, updateDoc, where } from "/terminal-shim/firestore.js";
@@ -31,17 +33,18 @@ let tab = "t";
 let flt = "ALL";
 let q = "";
 let eq = "";
-let editHead = false;
+let editHead = null; // unsaved { title, date, type, zeus[uid], was } while the event header is open for editing
 let unsubEv = null;
 let unsubPres = null;
 let presence = [];
 let busy = 0;
 const picked = new Set(); // 29 Nov: Ctrl+click rows → mark several at once
-let nf = { mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true };
+let nf = { mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true, zeus: [] };
 
+const onRoll = (u) => isMember(u) && u.platoon !== "Reserves" && u.role !== "retired_veteran";
 const roll = () =>
   users
-    .filter((u) => isMember(u) && u.platoon !== "Reserves" && u.role !== "retired_veteran")
+    .filter(onRoll)
     .sort((a, b) => platoonOrder(a.platoon) - platoonOrder(b.platoon) || rankOrder(a.rank) - rankOrder(b.rank));
 const pg = (u) => (String(u.rank || "").match(/^([OE]\d+)/) || [])[1] || "";
 const rateOf = (u) => (u.opsEligible ? Math.round(((u.opsAttended || 0) / u.opsEligible) * 100) : null);
@@ -73,7 +76,7 @@ function watch(id) {
   const e = events.find((x) => x.id === id);
   if (!e) return;
   cur = { ...e };
-  editHead = false;
+  editHead = null;
   unsubEv?.();
   unsubEv = onSnapshot(doc(db, "attendance_events", id), (s) => {
     if (!s.exists() || !cur || cur.id !== id || busy) return;
@@ -107,6 +110,28 @@ function creatorName(e) {
   if (e.createdBy && !/^staff$/i.test(String(e.createdBy))) return String(e.createdBy);
   return linked(e)?.createdByName || "Staff";
 }
+// ───────── Zeus ─────────
+const ZEUS_MAX = 5;
+const zeusName = (uid, e) => { const u = users.find((x) => x.id === uid); return u ? memberName(u) : (e?.zeus || []).find((z) => z.uid === uid)?.name || "Former member"; };
+const zeusNames = (e) => (e?.zeus || []).map((z) => zeusName(z.uid, e));
+/** Picker: chips + a member list by platoon (also Reserves and retired, for old ops). */
+function zeusPicker(ids, e) {
+  const group = (u) => (u.role === "retired_veteran" ? "Retired" : u.platoon || "No platoon");
+  const order = [...PLATOONS.filter(Boolean), "No platoon", "Reserves", "Retired"];
+  const free = users.filter((u) => isMember(u) && !ids.includes(u.id)).sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || memberName(a).localeCompare(memberName(b)));
+  const groups = [...new Set(free.map(group))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const full = ids.length >= ZEUS_MAX;
+  return `<div class="zp"><label for="az_add">ZEUS (OPTIONAL)</label><div class="zs">${ids.map((id) => `<span class="zc">⚡ ${esc(zeusName(id, e))}<button type="button" data-zdel="${esc(id)}" aria-label="Remove ${esc(zeusName(id, e))} as Zeus">✕</button></span>`).join("")}<select class="in" id="az_add" ${full ? "disabled" : ""}><option value="">${full ? `Maximum ${ZEUS_MAX}` : ids.length ? "＋ Add another Zeus…" : "— pick who zeused —"}</option>${groups.map((g) => `<optgroup label="${esc(g)}">${free.filter((u) => group(u) === g).map((u) => `<option value="${esc(u.id)}">${esc(memberName(u))}</option>`).join("")}</optgroup>`).join("")}</select></div></div>`;
+}
+/** Add / remove a Zeus in the open form (NEW EVENT or the event header). Saved with CREATE / SAVE. */
+function setZeus(uid, on) {
+  const f = tab === "n" ? nf : editHead;
+  if (!f) return;
+  f.zeus = on ? [...new Set([...f.zeus, uid])].slice(0, ZEUS_MAX) : f.zeus.filter((x) => x !== uid);
+  render();
+  document.getElementById("az_add")?.focus();
+}
+
 function render() {
   const root = document.getElementById(ROOT);
   if (!root) return;
@@ -124,7 +149,7 @@ function kpis() {
   const m = roll();
   const tA = m.reduce((s, u) => s + (u.opsAttended || 0), 0), tE = m.reduce((s, u) => s + (u.opsEligible || 0), 0);
   const all = tE ? Math.round((tA / tE) * 100) : 0;
-  const ym = today().slice(0, 7);
+  const ym = ukMonth(); // unit month = Pacific time
   const monthLocked = events.filter((e) => e.locked && String(e.date || "").startsWith(ym));
   const mp = monthLocked.reduce((s, e) => s + (e.attendees || []).length, 0);
   const mRate = monthLocked.length && m.length ? Math.round((mp / (monthLocked.length * m.length)) * 100) : null;
@@ -140,8 +165,8 @@ function kpis() {
 
 function railHtml() {
   let last = "";
-  const list = events.filter((e) => String(e.title || "").toLowerCase().includes(eq.toLowerCase()));
-  return `<aside class="card rail"><div style="padding:8px"><input class="in eq" placeholder="Search ops…" value="${esc(eq)}" aria-label="Search events"></div><div class="evs">${
+  const list = events.filter((e) => [e.title || "", ...zeusNames(e)].join(" ").toLowerCase().includes(eq.toLowerCase()));
+  return `<aside class="card rail"><div style="padding:8px"><input class="in eq" placeholder="Search ops or Zeus…" value="${esc(eq)}" aria-label="Search events or Zeus"></div><div class="evs">${
     list
       .map((e) => {
         const mon = fmtD(e.date, { month: "long", year: "numeric" });
@@ -151,7 +176,7 @@ function railHtml() {
         const c = linked(e);
         const n = roll().length;
         const p = n ? Math.round(((e.attendees || []).length / n) * 100) : 0;
-        return `${head}<button type="button" class="ev ${cur?.id === e.id ? "on" : ""}" data-ev="${esc(e.id)}"><span style="min-width:0"><b>${esc(e.title || "Untitled")}</b><small>${fmtD(e.date, { weekday: "short", day: "2-digit" })} · <span style="color:${tc}">${tl}</span>${c ? ` · ${goingUids(c).length} SIGNED UP` : ""}</small></span><small style="color:${e.locked ? rateColor(p) : "#22e07a"}">${e.locked ? "🔒 " + p + "%" : "● OPEN"}</small></button>`;
+        return `${head}<button type="button" class="ev ${cur?.id === e.id ? "on" : ""}" data-ev="${esc(e.id)}"><span style="min-width:0"><b>${esc(e.title || "Untitled")}</b><small>${fmtD(e.date, { weekday: "short", day: "2-digit" })} · <span style="color:${tc}">${tl}</span>${c ? ` · ${goingUids(c).length} SIGNED UP` : ""}</small>${zeusNames(e).length ? `<small class="zl" title="Zeus: ${esc(zeusNames(e).join(", "))}">⚡ ${esc(zeusNames(e).join(", "))}</small>` : ""}</span><small style="color:${e.locked ? rateColor(p) : "#22e07a"}">${e.locked ? "🔒 " + p + "%" : "● OPEN"}</small></button>`;
       })
       .join("") || '<div class="empty">NO EVENTS YET</div>'
   }</div></aside>`;
@@ -180,9 +205,9 @@ function eventHtml() {
   const prior = events.filter((x) => x.locked && x.id !== e.id && String(x.date || "") <= String(e.date || "")).slice(0, 3);
   const sym = { p: '<span style="color:#22e07a">✓</span>', e: '<span style="color:#f59e0b">E</span>', a: '<span style="color:#4b5765">–</span>' };
   const head = editHead && !locked
-    ? `<div class="g3" style="flex:1"><div><label for="ah_t">TITLE</label><input class="in" id="ah_t" value="${esc(e.title || "")}" maxlength="120"></div><div><label for="ah_d">DATE</label><input class="in" type="date" id="ah_d" value="${esc(e.date || "")}"></div><div><label for="ah_y">TYPE</label><select class="in" id="ah_y">${Object.entries(TYPE).map(([k, [l]]) => `<option value="${k}" ${e.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></div></div><button type="button" class="b sm" data-act="headcancel">CANCEL</button><button type="button" class="b sm gold" data-act="headsave">SAVE</button>`
-    : `<div style="min-width:0;flex:1"><h2>${esc(e.title || "Untitled")}</h2><span class="k">${fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style="color:${tc}">${tl}</span>${creatorName(e) ? " · CREATED BY " + esc(creatorName(e).toUpperCase()) : ""}${c ? ' · <span style="color:#22e07a">LINKED TO DISCORD EVENT ✓</span>' : ""}</span></div>
-       ${locked ? "" : '<button type="button" class="b sm" data-act="headedit">✎ RENAME / DATE</button>'}<button type="button" class="b sm red" data-act="delete" ${locked ? 'disabled title="Unlock first"' : ""}>🗑 DELETE</button>`;
+    ? `<div class="g3" style="flex:1"><div><label for="ah_t">TITLE</label><input class="in" id="ah_t" value="${esc(editHead.title)}" maxlength="120"></div><div><label for="ah_d">DATE</label><input class="in" type="date" id="ah_d" value="${esc(editHead.date)}"></div><div><label for="ah_y">TYPE</label><select class="in" id="ah_y">${Object.entries(TYPE).map(([k, [l]]) => `<option value="${k}" ${editHead.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>${zeusPicker(editHead.zeus, e)}</div><button type="button" class="b sm" data-act="headcancel">CANCEL</button><button type="button" class="b sm gold" data-act="headsave">SAVE</button>`
+    : `<div style="min-width:0;flex:1"><h2>${esc(e.title || "Untitled")}</h2><span class="k">${fmtD(e.date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })} · <span style="color:${tc}">${tl}</span>${zeusNames(e).length ? ` · <span class="zn">⚡ ZEUS: ${esc(zeusNames(e).join(", ").toUpperCase())}</span>` : ""}${creatorName(e) ? " · CREATED BY " + esc(creatorName(e).toUpperCase()) : ""}${c ? ' · <span style="color:#22e07a">LINKED TO DISCORD EVENT ✓</span>' : ""}</span></div>
+       ${locked ? "" : '<button type="button" class="b sm" data-act="headedit">✎ RENAME / DATE / ZEUS</button>'}<button type="button" class="b sm red" data-act="delete" ${locked ? 'disabled title="Unlock first"' : ""}>🗑 DELETE</button>`;
   const fb = (k, l) => `<button type="button" class="chip ${flt === k ? "on" : ""}" data-f="${k}" aria-pressed="${flt === k}">${l}</button>`;
   let rows = "";
   for (const pl of PLATOONS) {
@@ -228,7 +253,7 @@ function newHtml() {
   return `<div class="card nfc"><b class="st2">＋ NEW ATTENDANCE EVENT</b>
     <div class="bar" style="margin-top:12px"><button type="button" class="chip ${fromD ? "on" : ""}" data-mode="discord" aria-pressed="${fromD}">FROM A DISCORD EVENT</button><button type="button" class="chip ${fromD ? "" : "on"}" data-mode="blank" aria-pressed="${!fromD}">BLANK</button></div>
     ${fromD ? `<label for="nf_ce">PICK EVENT</label><select class="in" id="nf_ce"><option value="">${avail.length ? "— pick —" : "No Discord events without an attendance sheet"}</option>${avail.map((c) => `<option value="${esc(c.id)}" ${nf.ce === c.id ? "selected" : ""}>${esc(c.title)} — ${fmtD(c.startAtISO, { weekday: "short", day: "2-digit", month: "short" })} · ${goingUids(c).length} signed up</option>`).join("")}</select>` : ""}
-    <div class="g3" style="margin-top:10px"><div><label for="nf_t">TITLE</label><input class="in" id="nf_t" maxlength="120" value="${esc(nf.title)}"></div><div><label for="nf_d">DATE</label><input class="in" type="date" id="nf_d" value="${esc(nf.date)}"></div><div><label for="nf_y">TYPE</label><select class="in" id="nf_y">${Object.entries(TYPE).map(([k, [l]]) => `<option value="${k}" ${nf.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+    <div class="g3" style="margin-top:10px"><div><label for="nf_t">TITLE</label><input class="in" id="nf_t" maxlength="120" value="${esc(nf.title)}"></div><div><label for="nf_d">DATE</label><input class="in" type="date" id="nf_d" value="${esc(nf.date)}"></div><div><label for="nf_y">TYPE</label><select class="in" id="nf_y">${Object.entries(TYPE).map(([k, [l]]) => `<option value="${k}" ${nf.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>${zeusPicker(nf.zeus)}</div>
     ${fromD && ce ? `<label class="ck"><input type="checkbox" id="nf_g" ${nf.tickGoing ? "checked" : ""}> Tick the ${g} people who signed up "Going" as present to start with</label>` : ""}
     <div class="bar" style="margin-top:12px"><span class="sp"></span><button type="button" class="b" data-tab="t">CANCEL</button><button type="button" class="b gold" data-act="create">CREATE</button></div></div>`;
 }
@@ -248,6 +273,7 @@ async function historyCatchUp(e, action) {
 
 async function save(patch, quiet) {
   if (!cur) return;
+  let ok = true;
   busy++;
   try {
     Object.assign(cur, patch);
@@ -255,11 +281,14 @@ async function save(patch, quiet) {
     if (i >= 0) Object.assign(events[i], patch);
     await updateDoc(doc(db, "attendance_events", cur.id), { ...patch, updatedBy: me?.callsign || memberName(me) || "Staff", updatedAt: new Date().toISOString() });
   } catch (e) {
+    ok = false;
     notify("SAVE FAILED: " + e.message, 1);
   } finally {
     busy--;
   }
-  if (!quiet) render();
+  if (!ok) await load().catch(() => {}); // show what is really saved
+  else if (!quiet) render();
+  return ok;
 }
 
 function cycle(uid) {
@@ -342,7 +371,7 @@ async function recalcAllStats() {
   notify("RECALCULATING STATS…");
   const [evS, uS] = await Promise.all([getDocs(query(collection(db, "attendance_events"), where("locked", "==", true))), getDocs(collection(db, "users"))]);
   const locked = evS.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const ym = today().slice(0, 7);
+  const ym = ukMonth(); // unit month = Pacific time
   const month = locked.filter((e) => String(e.date || "").startsWith(ym));
   const members = uS.docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.status !== "pending" && u.status !== "denied" && u.platoon !== "Reserves");
   for (const u of members) {
@@ -416,13 +445,15 @@ async function createEvent() {
   if (events.some((e) => e.title === title && e.date === date)) return notify("AN EVENT WITH THIS NAME AND DATE ALREADY EXISTS", 1);
   const ce = nf.mode === "discord" ? comm.find((c) => c.id === nf.ce) : null;
   const attendees = ce && nf.tickGoing ? goingUids(ce).filter((uid) => users.some((u) => u.id === uid)) : [];
+  const zeus = nf.zeus.map((uid) => ({ uid, name: zeusName(uid) }));
+  const present = [...new Set([...attendees, ...nf.zeus.filter((uid) => users.some((u) => u.id === uid && onRoll(u)))])]; // the Zeus counts as present
   const by = memberName(me) || me?.callsign || "Staff"; // 29 Nov: full name (was callsign)
   try {
-    const ref = await addDoc(collection(db, "attendance_events"), { title, date, type, attendees, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdByUid: me?.id || me?.uid || "", createdAt: new Date().toISOString(), updatedBy: by, updatedAt: new Date().toISOString() });
+    const ref = await addDoc(collection(db, "attendance_events"), { title, date, type, zeus, attendees: present, excused: [], excusedReasons: {}, locked: false, createdBy: by, createdByUid: me?.id || me?.uid || "", createdAt: new Date().toISOString(), updatedBy: by, updatedAt: new Date().toISOString() });
     if (ce) await updateDoc(doc(db, "community_events", ce.id), { attendanceEventId: ref.id }).catch(() => notify("CREATED — BUT COULD NOT LINK THE DISCORD EVENT", 1));
-    await audit("battalion_ops", "EVENT CREATED", `${title} (${date}) — Type: ${type}${ce ? " — from Discord event, " + attendees.length + " pre-ticked" : ""}`);
+    await audit("battalion_ops", "EVENT CREATED", `${title} (${date}) — Type: ${type}${ce ? " — from Discord event, " + attendees.length + " pre-ticked" : ""}${zeus.length ? " — Zeus: " + zeus.map((z) => z.name).join(", ") : ""}`);
     notify("EVENT CREATED — " + title);
-    nf = { mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true };
+    nf = { mode: "discord", ce: "", title: "", date: today(), type: "main_op", tickGoing: true, zeus: [] };
     tab = "t";
     cur = null;
     await load();
@@ -466,6 +497,9 @@ const CSS = `
 #${ROOT} .mon{padding:8px 12px;font:10px "Share Tech Mono",monospace;letter-spacing:2px;color:#00D9FF;border-bottom:1px solid rgba(0,217,255,.18)}
 #${ROOT} .ev{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:8px;justify-content:space-between;align-items:center;width:100%;padding:9px 12px;border-bottom:1px solid rgba(0,217,255,.07)}#${ROOT} .ev:hover{background:rgba(0,217,255,.04)}#${ROOT} .ev.on{background:rgba(0,217,255,.07);box-shadow:inset 3px 0 0 #00D9FF}
 #${ROOT} .ev b{display:block;color:#fff;font:700 14px Rajdhani,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#${ROOT} .ev small{font:10px "Share Tech Mono",monospace;color:#7d8a99;white-space:nowrap}
+#${ROOT} .ev .zl{display:block;color:#ffd166;overflow:hidden;text-overflow:ellipsis;margin-top:2px}#${ROOT} .zn{color:#ffd166}
+#${ROOT} .zp{grid-column:1/-1;min-width:0}#${ROOT} .eh .g3 .zp label{margin-top:10px}#${ROOT} .zs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#${ROOT} .zs .in{flex:1 1 200px;width:auto;max-width:320px}
+#${ROOT} .zc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 4px 0 10px;border:1px solid rgba(255,209,102,.5);color:#ffd166;font:12px "Share Tech Mono",monospace}#${ROOT} .zc button{all:unset;cursor:pointer;min-width:24px;height:24px;line-height:24px;text-align:center;color:#c6d0da}#${ROOT} .zc button:hover{color:#ff4d4d}#${ROOT} .zc button:focus-visible{outline:2px solid #00D9FF}
 #${ROOT} .evc{min-width:0}#${ROOT} .eh{padding:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid rgba(0,217,255,.18)}
 #${ROOT} .eh h2{margin:0 0 2px;color:#fff;font:700 22px Rajdhani,sans-serif;letter-spacing:2px}
 #${ROOT} .g3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:0 12px}#${ROOT} .eh .g3 label{margin-top:0}
@@ -530,20 +564,34 @@ onReady(() => {
     if (f) { flt = f.dataset.f; return render(); }
     const md = t.closest("[data-mode]");
     if (md) { nf.mode = md.dataset.mode; return render(); }
+    const zd = t.closest("[data-zdel]");
+    if (zd) return setZeus(zd.dataset.zdel, false);
     const act = t.closest("[data-act]")?.dataset.act;
     if (!act) return;
     if (act === "history") return window.showPanel?.("panel-att-history");
     if (act === "create") return createEvent();
     if (!cur) return;
-    if (act === "headedit") { editHead = true; return render(); }
-    if (act === "headcancel") { editHead = false; return render(); }
+    if (act === "headedit") { editHead = { title: cur.title || "", date: String(cur.date || "").slice(0, 10), type: cur.type || "main_op", zeus: (cur.zeus || []).map((z) => z.uid), was: (cur.zeus || []).map((z) => z.uid).join() }; return render(); }
+    if (act === "headcancel") { editHead = null; return render(); }
     if (act === "headsave") {
-      const title = root.querySelector("#ah_t").value.trim(), date = root.querySelector("#ah_d").value, type = root.querySelector("#ah_y").value;
+      if (!editHead || cur.locked) return;
+      const title = editHead.title.trim(), { date, type } = editHead;
       if (!title || !date) return notify("TITLE AND DATE REQUIRED", 1);
       const old = `${cur.title} (${cur.date})`;
-      editHead = false;
-      await save({ title, date, type });
-      audit("battalion_ops", "EVENT EDITED", `${old} → ${title} (${date}) — Type: ${type}`);
+      const zeus = editHead.zeus.map((uid) => ({ uid, name: zeusName(uid, cur) }));
+      const patch = { title, date, type };
+      const changed = editHead.zeus.join() !== editHead.was; // not changed → don't send it, so another person's Zeus change stays
+      if (changed) patch.zeus = zeus;
+      // A newly picked Zeus counts as present (staff can still change it).
+      const added = !changed ? [] : editHead.zeus.filter((uid) => !(cur.zeus || []).some((z) => z.uid === uid) && users.some((u) => u.id === uid && onRoll(u)));
+      if (added.length) {
+        patch.attendees = [...new Set([...(cur.attendees || []), ...added])];
+        patch.excused = (cur.excused || []).filter((uid) => !added.includes(uid));
+        patch.excusedReasons = Object.fromEntries(Object.entries(cur.excusedReasons || {}).filter(([k]) => !added.includes(k)));
+      }
+      editHead = null;
+      if (!(await save(patch))) return;
+      audit("battalion_ops", "EVENT EDITED", `${old} → ${title} (${date}) — Type: ${type}${changed ? ` — Zeus: ${zeus.map((z) => z.name).join(", ") || "none"}` : ""}`);
       return;
     }
     if (act === "lock") return lockEvent();
@@ -570,6 +618,7 @@ onReady(() => {
     if (t.classList.contains("rq")) { q = t.value; return keep(".rq"); }
     if (t.classList.contains("eq")) { eq = t.value; return keep(".eq"); }
     if (t.id === "nf_t") nf.title = t.value;
+    if (t.id === "ah_t" && editHead) editHead.title = t.value;
   });
 
   // Saved when you leave the box, so typing isn't interrupted.
@@ -579,6 +628,9 @@ onReady(() => {
       const reasons = { ...(cur.excusedReasons || {}), [t.dataset.rs]: t.value.trim().slice(0, 60) };
       return save({ excusedReasons: reasons }, true);
     }
+    if (t.id === "az_add") return t.value ? setZeus(t.value, true) : undefined;
+    if (t.id === "ah_d" && editHead) editHead.date = t.value;
+    if (t.id === "ah_y" && editHead) editHead.type = t.value;
     if (t.id === "nf_d") nf.date = t.value;
     if (t.id === "nf_y") nf.type = t.value;
     if (t.id === "nf_g") nf.tickGoing = t.checked;

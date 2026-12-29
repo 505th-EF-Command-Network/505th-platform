@@ -277,7 +277,8 @@ function fillAside(u) {
       <div><b style="color:${attColor(a)}">${a == null ? "—" : a + "%"}</b><span>OVERALL</span></div>
       <div><b>${u.opsAttended || 0}</b><span>OPS ATTENDED</span></div>
       <div><b>${u.opsEligible || 0}</b><span>OPS ELIGIBLE</span></div>
-      <div><b>${u.attendance ?? 0}/3</b><span>THIS CYCLE</span></div></div>
+      <div><b>${u.attendance ?? 0}/3</b><span>THIS CYCLE</span></div>
+      <div><b id="pf3Zeus" style="color:#ffd166">—</b><span>⚡ TIMES ZEUSED</span></div></div>
       <div class="pf2-last">LAST ATTENDED: <b>${esc(u.lastAttendedDate || "never")}</b></div>
       <p class="pf2-note">Attendance is logged in Battalion Ops → Attendance Tracker.</p>`;
 }
@@ -535,6 +536,8 @@ async function pf3Attendance(u) {
   const snap = await getDocs(collection(db, "attendance_events")).catch(() => null);
   const box = $id("pf3Ops");
   if (!box || pf3.u !== u) return;
+  const zeus = $id("pf3Zeus"); // locked ops only, like the other stats
+  if (zeus && snap) zeus.textContent = String(snap.docs.filter((d) => d.data().locked && (d.data().zeus || []).some((z) => z.uid === u.id)).length);
   const joined = String(u.joinedAt || "").slice(0, 10);
   const evs = (snap?.docs || []).map((d) => d.data()).filter((e) => e.locked && String(e.date || "") >= joined).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
   box.innerHTML = evs.length ? `<table><thead><tr><th>DATE</th><th>OP</th><th>RESULT</th></tr></thead><tbody>${evs.map((e) => {
@@ -639,7 +642,7 @@ const CSS = `
 #editUserModal .pf2-x{position:absolute;top:12px;right:12px;width:30px;height:30px;background:none;border:1px solid rgba(0,217,255,.35);color:#9fb3c4;cursor:pointer;z-index:2}
 #editUserModal .pf2-x:hover{color:#fff;border-color:#00D9FF}
 #editUserModal #editPane-att{overflow:auto}
-#editUserModal .pf2-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px}
+#editUserModal .pf2-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:6px}
 #editUserModal .pf2-kpis div{border:1px solid rgba(0,217,255,.18);background:#0e131b;padding:14px;text-align:center;font-family:'Share Tech Mono',monospace}
 #editUserModal .pf2-kpis b{display:block;font-family:Rajdhani,sans-serif;font-size:26px;color:#00D9FF}
 #editUserModal .pf2-kpis span{font-size:9px;letter-spacing:2.5px;color:#7d8a99}

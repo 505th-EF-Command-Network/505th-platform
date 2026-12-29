@@ -328,7 +328,7 @@ async function create() {
       });
       await updateDoc(doc(db, "community_events", id), { attendanceEventId: at.id });
     } else if (old?.attendanceEventId) {
-      await updateDoc(doc(db, "attendance_events", old.attendanceEventId), { title: rec.title, date: rec.date, updatedAt: new Date().toISOString() }).catch(() => {});
+      await updateDoc(doc(db, "attendance_events", old.attendanceEventId), { title: rec.title, date: rec.date, updatedAt: new Date().toISOString() }).catch(() => {}); // refused when locked: a locked record keeps its own title and date
     }
     // Queue for Cortana v2 (posts / updates the Discord event + sign-up post).
     await addDoc(collection(db, "bot_jobs"), { type: "event.publish", payload: { eventId: id }, status: "pending", requestedBy: me?.uid || "", createdAtISO: new Date().toISOString(), attempts: 0 });

@@ -26,6 +26,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ uid: string }> 
     .sort((x, y) => String(y.date).localeCompare(String(x.date)))
     .slice(0, 8)
     .map((e) => ({ date: String(e.date || "").slice(0, 10), title: String(e.title || "Op"), result: (e.attendees || []).includes(uid) ? "present" : (e.excused || []).includes(uid) ? "excused" : "absent" }));
+  const zeusCount = evs.filter((e) => ((e.data as U)?.zeus || []).some((z: U) => z.uid === uid)).length; // locked ops only, like the other stats
   return hubJson({
     id: uid, firstName: u.firstName || "", lastName: u.lastName || "", callsign: u.callsign || "", rank: u.rank || "", role: u.role || "enlistee",
     platoon: u.platoon || "", squad: u.squad || "", joinedAt: String(u.joinedAt || "").slice(0, 10), graduation: String(u.graduation || "").slice(0, 10),
@@ -35,7 +36,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ uid: string }> 
     opsEligible: Number(u.opsEligible) || 0, lastAttendedDate: u.lastAttendedDate || "",
     promotionHistory: list(u.promotionHistory), platoonHistory: list(u.platoonHistory), warningHistory: list(u.warningHistory),
     commendationHistory: list(u.commendationHistory), ribbonHistory: list(u.ribbonHistory),
-    lastOps,
+    lastOps, zeusCount,
     // Editing (same rules as the Terminal): Staff NCO+, Commander's file only by the Commander (retired files can be edited too — 19 Nov).
     canEdit: EDIT_ROLES.has(a.role) && !(u.role === "commander" && a.role !== "commander"),
     canRemove: ["commander", "officer", "developer", "staff_nco"].includes(a.role) && assignableRoles(a.role).includes(u.role || "enlistee") && uid !== a.uid,

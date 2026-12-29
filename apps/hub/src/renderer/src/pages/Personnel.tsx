@@ -330,8 +330,8 @@ export function FileWindow(p: { id: string; me: string; onClose: () => void }) {
                 )}
                 {tab === "att" && (
                   <>
-                    <div className="mb-4 grid grid-cols-4 gap-2">
-                      {[[a == null ? "—" : `${a}%`, "OVERALL", pctC(a)], [`${f.opsAttended}`, "OPS ATTENDED", "#fff"], [`${f.opsEligible}`, "OPS ELIGIBLE", "#fff"], [`${f.attendance}/3`, "THIS MONTH", "#fff"]].map(([v, l, c]) => (
+                    <div className="mb-4 grid grid-cols-5 gap-2">
+                      {[[a == null ? "—" : `${a}%`, "OVERALL", pctC(a)], [`${f.opsAttended}`, "OPS ATTENDED", "#fff"], [`${f.opsEligible}`, "OPS ELIGIBLE", "#fff"], [`${f.attendance}/3`, "THIS MONTH", "#fff"], [`${f.zeusCount ?? "—"}`, "⚡ TIMES ZEUSED", "#ffd166"]].map(([v, l, c]) => (
                         <div key={l} className="border border-cyan/15 p-3 text-center"><b className="block font-head text-[22px]" style={{ color: c }}>{v}</b><span className="text-[10px] tracking-[1.5px] text-dim">{l}</span></div>
                       ))}
                     </div>

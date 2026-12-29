@@ -130,8 +130,8 @@ export const BASE_CSS = `
 .v2 .h1{font-family:Rajdhani,sans-serif;font-weight:700;letter-spacing:4px;color:var(--a);font-size:20px;padding-bottom:10px;border-bottom:1px solid var(--l)}
 .v2 .sub{font-size:10px;letter-spacing:3px;color:var(--d);margin:10px 0 0}
 .v2 .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
-.v2 .k{border:1px solid var(--l);background:var(--p);padding:10px 12px;display:flex;align-items:baseline;gap:10px}
-.v2 .k b{font-family:Rajdhani,sans-serif;font-size:24px}.v2 .k span{font-size:9px;letter-spacing:2.5px;color:var(--d)}
+.v2 .kp .k{border:1px solid var(--l);background:var(--p);padding:10px 12px;display:flex;align-items:baseline;gap:10px}
+.v2 .kp .k b{font-family:Rajdhani,sans-serif;font-size:24px}.v2 .kp .k span{font-size:9px;letter-spacing:2.5px;color:var(--d)}
 .v2 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .v2 .sp{flex:1}
 .v2 .b,.v2m .b{background:none;border:1px solid var(--l2,rgba(0,217,255,.35));color:var(--a,#00D9FF);padding:7px 12px;font-family:Rajdhani,sans-serif;font-weight:700;letter-spacing:2px;font-size:11px;cursor:pointer;white-space:nowrap}

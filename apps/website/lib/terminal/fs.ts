@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { connectDb, Member, Session, TerminalDoc, transformMember } from "@505th/db";
 import { getViewer } from "@/lib/auth/session";
 import {
-  FsError, buildQuery, checkRead, checkWrite, collPath, decode, decodeFieldPaths, docPath, encode, fieldUpdate, mergeUpdate, resolveSentinels,
+  FsError, buildQuery, checkAttendanceWrite, checkRead, checkWrite, collPath, decode, decodeFieldPaths, docPath, encode, fieldUpdate, mergeUpdate, resolveSentinels,
   touchedFields, type Actor, type MongoUpdate, type UserTarget,
 } from "./fs-core";
 import { checkConvQuery, checkConvRead, checkConvWrite, checkNotif } from "./conv-core";
@@ -77,6 +77,21 @@ async function guardWrite(actor: Actor, op: "set" | "update" | "delete" | "add",
   checkConvWrite(actor.uid, op, segs, conv, msg, data);
 }
 
+const LOCKED_NOW = "Event is locked — unlock to correct";
+/** Attendance events: locked events can't change, a Zeus must be a real member. Returns the extra match for the write. */
+async function guardAttendance(actor: Actor, op: "set" | "update" | "delete" | "add", path: string, fields: Set<string>, data: Record<string, unknown>) {
+  const doc = op === "add" ? null : await TerminalDoc.findById(path, { data: 1 }).lean();
+  if (!doc && op === "update") throw new FsError("not-found", `No document to update: ${path}`);
+  const stored = (doc?.data ?? null) as Record<string, unknown> | null;
+  const match = checkAttendanceWrite(actor, op, stored, fields, data);
+  if (fields.has("zeus")) {
+    const had = new Set(((stored?.zeus ?? []) as { uid: string }[]).map((z) => z.uid));
+    const added = (data.zeus as { uid: string }[]).map((z) => z.uid).filter((uid) => !had.has(uid));
+    if (added.length && (await TerminalDoc.countDocuments({ _id: { $in: added.map((uid) => `users/${uid}`) } })) !== added.length) throw new FsError("invalid-argument", "Zeus: member not found");
+  }
+  return match;
+}
+
 const asObject = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new FsError("invalid-argument", "Data must be an object");
   return v as Record<string, unknown>;
@@ -137,9 +152,9 @@ async function ensureDiscordFree(discordId: unknown, uid: string) {
   if (other) throw new FsError("invalid-argument", "That Discord ID is already linked to another member");
 }
 
-async function applyUpdate(path: string, parent: string, docId: string, u: MongoUpdate, upsert: boolean, now: Date) {
+async function applyUpdate(path: string, parent: string, docId: string, u: MongoUpdate, upsert: boolean, now: Date, match: Record<string, unknown> = {}) {
   const res = await TerminalDoc.updateOne(
-    { _id: path },
+    { _id: path, ...match },
     {
       $set: { ...u.$set, updateTime: now },
       ...(u.$inc ? { $inc: u.$inc } : {}),
@@ -147,6 +162,7 @@ async function applyUpdate(path: string, parent: string, docId: string, u: Mongo
     },
     { upsert },
   );
+  if (!upsert && res.matchedCount === 0 && "data.locked" in match) throw new FsError("permission-denied", LOCKED_NOW);
   if (!upsert && res.matchedCount === 0) throw new FsError("not-found", `No document to update: ${path}`);
 }
 
@@ -195,10 +211,11 @@ export async function runOp(actor: Who, raw: Op): Promise<unknown> {
       const user = isUserDoc ? await loadUser(t.docId) : null;
       checkWrite(actor, raw.op, t, fields, data, user);
       await guardWrite(actor, raw.op, t.path, data);
+      const match = t.top === "attendance_events" ? await guardAttendance(actor, raw.op, t.path, fields, data) : {};
       if (isUserDoc && fields.has("discordId")) await ensureDiscordFree(data.discordId, t.docId);
 
       if (raw.op === "update") {
-        await applyUpdate(t.path, t.parent, t.docId, fieldUpdate(data, now), false, now);
+        await applyUpdate(t.path, t.parent, t.docId, fieldUpdate(data, now), false, now, match);
       } else if (raw.op === "set" && raw.merge) {
         await applyUpdate(t.path, t.parent, t.docId, mergeUpdate(data, now), true, now);
       } else {
@@ -218,7 +235,9 @@ export async function runOp(actor: Who, raw: Op): Promise<unknown> {
       const user = isUserDoc ? await loadUser(t.docId) : null;
       checkWrite(actor, "delete", t, new Set(), {}, user);
       await guardWrite(actor, "delete", t.path, {});
-      await TerminalDoc.deleteOne({ _id: t.path });
+      const match = t.top === "attendance_events" ? await guardAttendance(actor, "delete", t.path, new Set(), {}) : {};
+      const gone = await TerminalDoc.deleteOne({ _id: t.path, ...match });
+      if (!gone.deletedCount && "data.locked" in match && (await TerminalDoc.exists({ _id: t.path }))) throw new FsError("permission-denied", LOCKED_NOW);
       if (isUserDoc) await syncMember(t.docId, true);
       return null;
     }

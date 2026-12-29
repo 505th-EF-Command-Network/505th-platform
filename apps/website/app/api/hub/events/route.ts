@@ -158,7 +158,8 @@ export async function POST(req: Request) {
         data: { title, date: v.date, type: rec.opType, attendees: [], excused: [], noShow: [], locked: false, linkedEventId: id, createdBy: by, createdAt: nowISO, updatedAt: nowISO, updatedBy: by } });
       await TerminalDoc.updateOne({ _id: `community_events/${id}` }, { $set: { "data.attendanceEventId": at } });
     } else if (old?.attendanceEventId) {
-      await TerminalDoc.updateOne({ _id: `attendance_events/${old.attendanceEventId}` }, { $set: { "data.title": title, "data.date": v.date, "data.updatedAt": nowISO, updateTime: now } });
+      // A locked attendance record keeps its own title and date.
+      await TerminalDoc.updateOne({ _id: `attendance_events/${old.attendanceEventId}`, "data.locked": { $ne: true } }, { $set: { "data.title": title, "data.date": v.date, "data.updatedAt": nowISO, updateTime: now } });
     }
     await job("event.publish", { eventId: id }, a.uid);
     return hubJson({ ok: true, id, msg: editId ? "Event saved" : "Event created — queued for Discord" });

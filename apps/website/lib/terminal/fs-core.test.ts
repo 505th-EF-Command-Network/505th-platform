@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FsError, assignableRoles, buildQuery, checkWrite, collPath, decode, decodeFieldPaths, docPath, encode, fieldUpdate, mergeUpdate,
+  FsError, assignableRoles, buildQuery, checkAttendanceWrite, checkWrite, collPath, decode, decodeFieldPaths, docPath, encode, fieldUpdate, mergeUpdate,
   resolveSentinels, touchedFields,
 } from "./fs-core.ts";
 
@@ -104,4 +104,32 @@ test("permissions: Discord links, deletes and secret settings", () => {
   const hooks = { top: "settings", path: "settings/webhooks", docId: "webhooks" };
   assert.equal(code(() => checkWrite({ uid: "me", role: "staff_nco" }, "set", hooks, new Set(["aar"]), {}, null)), "permission-denied");
   assert.equal(code(() => checkWrite({ uid: "me", role: "developer" }, "set", hooks, new Set(["aar"]), {}, null)), "ok");
+});
+
+test("locked attendance events: only unlock (Lock access) or removing the Discord link", () => {
+  const nco = { uid: "n", role: "nco", access: {} }, staff = { uid: "s", role: "staff_nco", access: {} }; // Attendance only / Attendance + Lock
+  const run = (a: typeof nco, op: "set" | "update" | "delete" | "add", stored: Record<string, unknown> | null, data: Record<string, unknown>) => code(() => checkAttendanceWrite(a, op, stored, touchedFields(data, true), data));
+  const locked = { locked: true }, open = { locked: false };
+  for (const a of [nco, staff]) {
+    for (const d of [{ attendees: ["x"] }, { title: "x" }, { zeus: [] }, { "excusedReasons.u1": "x" }, { locked: false, title: "x" }, { locked: true }, { linkedEventId: "other" }, { linkedEventId: null, title: "x" }, { updatedBy: "x" }, { updatedAt: "x", updatedBy: "x" }, {}]) assert.equal(run(a, "update", locked, d), "permission-denied");
+    assert.equal(run(a, "delete", locked, {}), "permission-denied");
+    assert.equal(run(a, "update", open, { attendees: ["x"], updatedBy: "x" }), "ok");
+    assert.equal(run(a, "delete", open, {}), "ok");
+    assert.equal(run(a, "set", null, { title: "x" }), "permission-denied");
+    assert.equal(run(a, "update", locked, { linkedEventId: null }), "ok");
+    assert.equal(run(a, "update", open, { locked: "yes" }), "invalid-argument");
+  }
+  assert.equal(run(nco, "update", locked, { locked: false }), "permission-denied"); // also without unlockedBy
+  assert.equal(run(staff, "update", locked, { locked: false, unlockedBy: "s", unlockedAt: "x", updatedAt: "x" }), "ok");
+  // The lock is checked again by the write itself.
+  assert.deepEqual(checkAttendanceWrite(nco, "update", open, new Set(["title"]), { title: "x" }), { "data.locked": { $ne: true } });
+});
+
+test("Zeus list: max 5, each member once, no part updates", () => {
+  const a = { uid: "n", role: "nco", access: {} };
+  const z = (n: number) => Array.from({ length: n }, (_, i) => ({ uid: `u${i}`, name: "x" }));
+  const run = (data: Record<string, unknown>) => code(() => checkAttendanceWrite(a, "update", { locked: false }, touchedFields(data, true), data));
+  assert.equal(run({ zeus: [] }), "ok");
+  assert.equal(run({ zeus: z(5) }), "ok");
+  for (const d of [{ zeus: z(6) }, { zeus: [z(1)[0], z(1)[0]] }, { zeus: "u1" }, { zeus: [{ uid: "a b", name: "x" }] }, { zeus: [{ uid: "u1" }] }, { "zeus.0": { uid: "u1", name: "x" } }]) assert.equal(run(d), "invalid-argument");
 });

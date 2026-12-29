@@ -1,3 +1,13 @@
+505th Command Network v0.6.2
+- Attendance Tracker: save who zeused each operation (up to 5 people). Pick them in New Event, or with "Rename / Date / Zeus"
+- The Zeus shows in the list and at the top of the event, and you can search by Zeus name
+- A Zeus you pick is ticked present, if they are on the roll. Old operations: unlock, add the Zeus, lock again
+- Personnel file, Attendance: shows how many times a member has zeused (locked operations only)
+- Safer: nobody can change the title, date, attendance or Zeus of a locked operation until it is unlocked, also if two people work at the same moment
+- Editing a Discord event no longer changes the title or date of its locked attendance record
+- Fixed: an open edit form stayed open after you made a new event
+- Fixed: on the first hours of a new month, locking an event could count attendance for the wrong month
+
 505th Command Network v0.6.1
 - Project Tracker: less bold and calmer colours, so it matches the other pages. The layout is the same
 - Fixed: the Roadmap page had two scroll bars and the whole window could scroll away
